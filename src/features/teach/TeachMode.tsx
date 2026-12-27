@@ -1,0 +1,505 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Plus, Presentation, Trash2 } from 'lucide-react';
+import { getBook, getChapter, getPassageVerses } from '../../services/bibleService';
+import { formatReference, normalizeRange } from '../../services/reference';
+import type { BibleData } from '../../types/bible';
+import type { VerseSelection } from '../../types/study';
+import type { NoteSlide, Schedule, ScriptureSlide, Slide } from '../../types/teach';
+import { PresentationMode, SlideStage } from './PresentationMode';
+
+interface TeachModeProps {
+  bible: BibleData;
+  schedules: Schedule[];
+  pendingSelection: VerseSelection | null;
+  schedulesLoaded: boolean;
+  onPendingConsumed: () => void;
+  onCreate: (title: string) => Promise<string>;
+  onRename: (scheduleId: string, title: string) => Promise<void>;
+  onDelete: (scheduleId: string) => Promise<void>;
+  onSaveSlides: (scheduleId: string, slides: Slide[]) => Promise<void>;
+}
+
+type Editor =
+  | { kind: 'scripture'; slide?: ScriptureSlide }
+  | { kind: 'note'; slide?: NoteSlide }
+  | null;
+
+export function TeachMode({
+  bible,
+  schedules,
+  pendingSelection,
+  schedulesLoaded,
+  onPendingConsumed,
+  onCreate,
+  onRename,
+  onDelete,
+  onSaveSlides,
+}: TeachModeProps) {
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [selectedSlideId, setSelectedSlideId] = useState<string | null>(null);
+  const [editor, setEditor] = useState<Editor>(null);
+  const [presenting, setPresenting] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [renameValue, setRenameValue] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+
+  const active = schedules.find((schedule) => schedule.id === activeId) ?? schedules[0] ?? null;
+
+  useEffect(() => {
+    if (active && active.id !== activeId) setActiveId(active.id);
+    if (!active) setActiveId(null);
+  }, [active, activeId]);
+
+  useEffect(() => {
+    setRenameValue(active?.title ?? '');
+  }, [active?.id, active?.title]);
+
+  const selectedSlide = useMemo(() => {
+    if (!active) return null;
+    return active.slides.find((slide) => slide.id === selectedSlideId) ?? active.slides[0] ?? null;
+  }, [active, selectedSlideId]);
+
+  async function persist(slides: Slide[]) {
+    if (!active) return;
+    await onSaveSlides(active.id, slides);
+  }
+
+  function scriptureFromSelection(selection: VerseSelection): ScriptureSlide | null {
+    const range = normalizeRange(selection.startVerse, selection.endVerse);
+    const verses = getPassageVerses(bible, selection.bookNumber, selection.chapter, range.startVerse, range.endVerse);
+    if (verses.length === 0) return null;
+    return {
+      id: crypto.randomUUID(),
+      type: 'scripture',
+      bookNumber: selection.bookNumber,
+      bookName: selection.bookName,
+      chapter: selection.chapter,
+      startVerse: range.startVerse,
+      endVerse: range.endVerse,
+      reference: formatReference({ ...selection, ...range }),
+      text: verses.map((verse) => `${verse.verse} ${verse.text}`).join(' '),
+      speakerNotes: '',
+    };
+  }
+
+  useEffect(() => {
+    if (!pendingSelection || !schedulesLoaded) return;
+    if (!active) {
+      setMessage('Create a schedule first, then send the Study Mode selection again.');
+      onPendingConsumed();
+      return;
+    }
+    const slide = scriptureFromSelection(pendingSelection);
+    if (slide) {
+      void persist([...active.slides, slide]).then(() => setSelectedSlideId(slide.id));
+      setMessage(`Added ${slide.reference} to ${active.title}.`);
+    }
+    onPendingConsumed();
+    // pendingSelection is the trigger; persist uses the active schedule at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingSelection, schedulesLoaded]);
+
+  async function create() {
+    const title = newTitle.trim() || 'Untitled schedule';
+    const id = await onCreate(title);
+    setActiveId(id);
+    setNewTitle('');
+  }
+
+  async function moveSlide(slideId: string, direction: -1 | 1) {
+    if (!active) return;
+    const index = active.slides.findIndex((slide) => slide.id === slideId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= active.slides.length) return;
+    const slides = [...active.slides];
+    const [item] = slides.splice(index, 1);
+    slides.splice(target, 0, item);
+    await persist(slides);
+  }
+
+  async function removeSlide(slideId: string) {
+    if (!active) return;
+    await persist(active.slides.filter((slide) => slide.id !== slideId));
+    if (selectedSlideId === slideId) setSelectedSlideId(null);
+  }
+
+  async function saveEditorSlide(slide: Slide) {
+    if (!active) return;
+    const exists = active.slides.some((item) => item.id === slide.id);
+    const slides = exists
+      ? active.slides.map((item) => (item.id === slide.id ? slide : item))
+      : [...active.slides, slide];
+    await persist(slides);
+    setSelectedSlideId(slide.id);
+    setEditor(null);
+  }
+
+  const presentIndex = active && selectedSlide ? Math.max(0, active.slides.findIndex((slide) => slide.id === selectedSlide.id)) : 0;
+
+  return (
+    <div className="teach">
+      <aside className="schedule-list">
+        <h2>Schedules</h2>
+        <form
+          className="inline-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void create();
+          }}
+        >
+          <input
+            value={newTitle}
+            placeholder="New schedule name"
+            onChange={(event) => setNewTitle(event.target.value)}
+          />
+          <button type="submit" className="primary">
+            <Plus size={16} aria-hidden="true" />
+            Create
+          </button>
+        </form>
+        {schedules.length === 0 ? <p className="muted">No schedules yet.</p> : null}
+        <ul>
+          {schedules.map((schedule) => (
+            <li key={schedule.id}>
+              <button
+                type="button"
+                className={active?.id === schedule.id ? 'book active' : 'book'}
+                onClick={() => {
+                  setActiveId(schedule.id);
+                  setSelectedSlideId(null);
+                }}
+              >
+                {schedule.title}
+                <span className="muted"> · {schedule.slides.length}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="muted small">
+          Invite-code access is a starter gate for the Spark plan. A Firebase custom claim (`teacher === true`) also unlocks Teach Mode.
+        </p>
+      </aside>
+
+      <section className="schedule-editor">
+        {!active ? (
+          <p className="muted">Create a schedule to start building slides.</p>
+        ) : (
+          <>
+            <div className="reader-toolbar">
+              <form
+                className="inline-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const title = renameValue.trim();
+                  if (title) void onRename(active.id, title);
+                }}
+              >
+                <input
+                  aria-label="Schedule name"
+                  value={renameValue}
+                  onChange={(event) => setRenameValue(event.target.value)}
+                />
+                <button type="submit" className="ghost">
+                  Rename
+                </button>
+              </form>
+              <div className="reader-actions">
+                <button type="button" className="ghost" onClick={() => setEditor({ kind: 'scripture' })}>
+                  Add scripture
+                </button>
+                <button type="button" className="ghost" onClick={() => setEditor({ kind: 'note' })}>
+                  Add teaching note
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={active.slides.length === 0}
+                  onClick={() => setPresenting(true)}
+                >
+                  <Presentation size={16} aria-hidden="true" />
+                  Go Live
+                </button>
+                <button
+                  type="button"
+                  className="ghost danger"
+                  onClick={() => {
+                    if (window.confirm(`Delete schedule “${active.title}”?`)) void onDelete(active.id);
+                  }}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                  Delete
+                </button>
+              </div>
+            </div>
+            {message ? <p className="muted">{message}</p> : null}
+            <ol className="slide-list">
+              {active.slides.map((slide, index) => (
+                <li key={slide.id}>
+                  <button
+                    type="button"
+                    className={selectedSlide?.id === slide.id ? 'slide-item active' : 'slide-item'}
+                    onClick={() => setSelectedSlideId(slide.id)}
+                  >
+                    <span className="slide-index">{index + 1}</span>
+                    <span>
+                      <strong>{slide.type === 'scripture' ? slide.reference : slide.title || 'Teaching note'}</strong>
+                      <span className="muted">
+                        {slide.type === 'scripture' ? 'Scripture' : slide.subtitle || 'Historical / teaching note'}
+                      </span>
+                    </span>
+                  </button>
+                  <div className="slide-controls">
+                    <button type="button" className="ghost" aria-label="Move up" onClick={() => void moveSlide(slide.id, -1)}>
+                      <ArrowUp size={16} />
+                    </button>
+                    <button type="button" className="ghost" aria-label="Move down" onClick={() => void moveSlide(slide.id, 1)}>
+                      <ArrowDown size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() =>
+                        setEditor(slide.type === 'scripture' ? { kind: 'scripture', slide } : { kind: 'note', slide })
+                      }
+                    >
+                      Edit
+                    </button>
+                    <button type="button" className="ghost danger" onClick={() => void removeSlide(slide.id)}>
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+      </section>
+
+      <aside className="stage-preview" aria-label="Stage preview">
+        <h2>Stage preview</h2>
+        {selectedSlide ? <SlideStage slide={selectedSlide} compact /> : <p className="muted">Select a slide to preview it.</p>}
+        {selectedSlide?.speakerNotes ? (
+          <div className="speaker-preview">
+            <h3>Speaker notes</h3>
+            <p>{selectedSlide.speakerNotes}</p>
+          </div>
+        ) : null}
+      </aside>
+
+      {editor?.kind === 'scripture' ? (
+        <ScriptureEditor
+          bible={bible}
+          slide={editor.slide}
+          onCancel={() => setEditor(null)}
+          onSave={(slide) => void saveEditorSlide(slide)}
+        />
+      ) : null}
+      {editor?.kind === 'note' ? (
+        <NoteSlideEditor slide={editor.slide} onCancel={() => setEditor(null)} onSave={(slide) => void saveEditorSlide(slide)} />
+      ) : null}
+
+      {presenting && active ? (
+        <PresentationMode
+          title={active.title}
+          slides={active.slides}
+          startIndex={presentIndex}
+          onExit={() => setPresenting(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function ScriptureEditor({
+  bible,
+  slide,
+  onCancel,
+  onSave,
+}: {
+  bible: BibleData;
+  slide?: ScriptureSlide;
+  onCancel: () => void;
+  onSave: (slide: ScriptureSlide) => void;
+}) {
+  const [bookNumber, setBookNumber] = useState(slide?.bookNumber ?? 1);
+  const book = getBook(bible, bookNumber) ?? bible.books[0];
+  const [chapterNumber, setChapterNumber] = useState(slide?.chapter ?? 1);
+  const chapter = getChapter(bible, book.bookNumber, chapterNumber) ?? book.chapters[0];
+  const [startVerse, setStartVerse] = useState(slide?.startVerse ?? 1);
+  const [endVerse, setEndVerse] = useState(slide?.endVerse ?? 1);
+  const [speakerNotes, setSpeakerNotes] = useState(slide?.speakerNotes ?? '');
+
+  const verses = chapter.verses;
+  const range = normalizeRange(startVerse, endVerse);
+  const passage = getPassageVerses(bible, book.bookNumber, chapter.chapter, range.startVerse, range.endVerse);
+  const reference = formatReference({
+    bookName: book.name,
+    chapter: chapter.chapter,
+    startVerse: range.startVerse,
+    endVerse: range.endVerse,
+  });
+
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onCancel}>
+      <div className="modal wide" role="dialog" aria-modal="true" aria-labelledby="scripture-editor-title" onClick={(event) => event.stopPropagation()}>
+        <h2 id="scripture-editor-title">{slide ? 'Edit scripture slide' : 'Add scripture slide'}</h2>
+        <div className="form-grid">
+          <label>
+            Book
+            <select
+              value={book.bookNumber}
+              onChange={(event) => {
+                setBookNumber(Number(event.target.value));
+                setChapterNumber(1);
+                setStartVerse(1);
+                setEndVerse(1);
+              }}
+            >
+              {bible.books.map((item) => (
+                <option key={item.bookNumber} value={item.bookNumber}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Chapter
+            <select
+              value={chapter.chapter}
+              onChange={(event) => {
+                setChapterNumber(Number(event.target.value));
+                setStartVerse(1);
+                setEndVerse(1);
+              }}
+            >
+              {book.chapters.map((item) => (
+                <option key={item.chapter} value={item.chapter}>
+                  {item.chapter}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Start verse
+            <select value={startVerse} onChange={(event) => setStartVerse(Number(event.target.value))}>
+              {verses.map((verse) => (
+                <option key={verse.verse} value={verse.verse}>
+                  {verse.verse}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            End verse
+            <select value={endVerse} onChange={(event) => setEndVerse(Number(event.target.value))}>
+              {verses.map((verse) => (
+                <option key={verse.verse} value={verse.verse}>
+                  {verse.verse}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p className="preview-ref">{reference}</p>
+        <blockquote className="passage-preview">
+          {passage.map((verse) => (
+            <span key={verse.verse}>
+              <sup>{verse.verse}</sup> {verse.text}{' '}
+            </span>
+          ))}
+        </blockquote>
+        <label>
+          Speaker notes
+          <textarea rows={3} value={speakerNotes} onChange={(event) => setSpeakerNotes(event.target.value)} />
+        </label>
+        <div className="row end">
+          <button type="button" className="ghost" onClick={onCancel}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={passage.length === 0}
+            onClick={() =>
+              onSave({
+                id: slide?.id ?? crypto.randomUUID(),
+                type: 'scripture',
+                bookNumber: book.bookNumber,
+                bookName: book.name,
+                chapter: chapter.chapter,
+                startVerse: range.startVerse,
+                endVerse: range.endVerse,
+                reference,
+                text: passage.map((verse) => `${verse.verse} ${verse.text}`).join(' '),
+                speakerNotes,
+              })
+            }
+          >
+            Save slide
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NoteSlideEditor({
+  slide,
+  onCancel,
+  onSave,
+}: {
+  slide?: NoteSlide;
+  onCancel: () => void;
+  onSave: (slide: NoteSlide) => void;
+}) {
+  const [title, setTitle] = useState(slide?.title ?? '');
+  const [subtitle, setSubtitle] = useState(slide?.subtitle ?? '');
+  const [body, setBody] = useState(slide?.body ?? '');
+  const [speakerNotes, setSpeakerNotes] = useState(slide?.speakerNotes ?? '');
+
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onCancel}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="note-slide-title" onClick={(event) => event.stopPropagation()}>
+        <h2 id="note-slide-title">{slide ? 'Edit teaching note' : 'Add teaching note'}</h2>
+        <label>
+          Title
+          <input value={title} onChange={(event) => setTitle(event.target.value)} />
+        </label>
+        <label>
+          Subtitle or source
+          <input value={subtitle} onChange={(event) => setSubtitle(event.target.value)} />
+        </label>
+        <label>
+          Body
+          <textarea rows={6} value={body} onChange={(event) => setBody(event.target.value)} />
+        </label>
+        <label>
+          Speaker notes
+          <textarea rows={3} value={speakerNotes} onChange={(event) => setSpeakerNotes(event.target.value)} />
+        </label>
+        <div className="row end">
+          <button type="button" className="ghost" onClick={onCancel}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={title.trim().length === 0 && body.trim().length === 0}
+            onClick={() =>
+              onSave({
+                id: slide?.id ?? crypto.randomUUID(),
+                type: 'note',
+                title: title.trim(),
+                subtitle: subtitle.trim(),
+                body: body.trim(),
+                speakerNotes: speakerNotes.trim(),
+              })
+            }
+          >
+            Save slide
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

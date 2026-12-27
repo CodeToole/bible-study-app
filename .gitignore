@@ -1,0 +1,36 @@
+# Dependencies
+node_modules
+
+# Build
+dist
+dist-ssr
+
+# Local env files (keep .env.example)
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs
+*.log
+npm-debug.log*
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+
+# Firebase cache
+.firebase
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local parser verification output
+.verify-kjv
