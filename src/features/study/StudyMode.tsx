@@ -153,7 +153,7 @@ export function StudyMode({
                       {hit.bookName} {hit.chapter}:{hit.verse}
                     </strong>
                     <span>
-                      <VerseText text={hit.text} hideParagraphMark />
+                      <VerseText text={hit.text} />
                     </span>
                   </button>
                 </li>

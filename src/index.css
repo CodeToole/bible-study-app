@@ -199,8 +199,6 @@ select, input, textarea {
 .hl-pink { background: #f8d6e6; }
 .verse.selected.hl-yellow, .verse.selected.hl-green, .verse.selected.hl-blue, .verse.selected.hl-pink { box-shadow: inset 0 0 0 2px #c48a2a; }
 
-.pilcrow { color: #b3a394; }
-.words-of-christ { color: #9d1c1c; }
 
 .selection-toolbar {
   position: sticky;
@@ -281,7 +279,6 @@ select, input, textarea {
 .stage-reference, .stage-title { font-size: clamp(1.6rem, 3vw, 2.6rem); margin-bottom: 18px; color: #f0d7a8; }
 .stage-subtitle { font-size: clamp(1.1rem, 2vw, 1.6rem); color: #d9cbb8; }
 .stage-scripture, .stage-body { font-size: clamp(1.8rem, 4.2vw, 3.4rem); line-height: 1.35; white-space: pre-wrap; }
-.presentation .words-of-christ { color: #ff6b6b; }
 .speaker-notes { max-width: 50%; text-align: right; color: #bba98f; }
 .presentation-help { font-size: 0.9rem; }
 

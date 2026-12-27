@@ -29,11 +29,7 @@ export function TeacherGate({ onUnlock }: TeacherGateProps) {
           <Lock size={28} />
         </div>
         <h1>Teach Mode</h1>
-        <p>
-          Teach Mode is for teachers. Enter the teacher invite code, or sign in with an account that has the
-          <code> teacher </code>
-          custom claim.
-        </p>
+        <p>Teach Mode is for teachers. Enter the teacher invite code.</p>
         <form onSubmit={(event) => void submit(event)}>
           <label>
             Teacher invite code
@@ -49,10 +45,6 @@ export function TeacherGate({ onUnlock }: TeacherGateProps) {
           </button>
         </form>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
-        <p className="muted small">
-          The invite code is a starter gate for the free Spark plan. It is checked in the browser, so it is a
-          convenience lock rather than strong security. It can be replaced later with Firebase custom claims.
-        </p>
       </div>
     </section>
   );

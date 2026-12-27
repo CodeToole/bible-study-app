@@ -171,9 +171,18 @@ export function adjacentChapter(
   return { bookNumber: neighbor.bookNumber, chapter: chapter.chapter };
 }
 
-/** Strip source markup so search matches the words a reader sees. */
+/**
+ * Strip source markup so displayed scripture is plain KJV text.
+ * Removes ¶ paragraph marks, [ ] around supplied words (keeping the words),
+ * and ‹ › red-letter markers. The stored kjv.json text is unchanged.
+ */
 export function plainVerseText(text: string): string {
-  return text.replace(/¶/g, '').replace(/[‹›]/g, '').replace(/\s+/g, ' ').trim();
+  return text
+    .replace(/¶/g, '')
+    .replace(/[‹›]/g, '')
+    .replace(/[\[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function searchBible(data: BibleData, query: string, limit = 40): SearchHit[] {

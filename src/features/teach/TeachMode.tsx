@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Presentation, Trash2 } from 'lucide-react';
-import { getBook, getChapter, getPassageVerses } from '../../services/bibleService';
+import { getBook, getChapter, getPassageVerses, plainVerseText } from '../../services/bibleService';
 import { formatReference, normalizeRange } from '../../services/reference';
 import type { BibleData } from '../../types/bible';
 import type { VerseSelection } from '../../types/study';
@@ -175,9 +175,6 @@ export function TeachMode({
             </li>
           ))}
         </ul>
-        <p className="muted small">
-          Invite-code access is a starter gate for the Spark plan. A Firebase custom claim (`teacher === true`) also unlocks Teach Mode.
-        </p>
       </aside>
 
       <section className="schedule-editor">
@@ -404,7 +401,7 @@ function ScriptureEditor({
         <blockquote className="passage-preview">
           {passage.map((verse) => (
             <span key={verse.verse}>
-              <sup>{verse.verse}</sup> {verse.text}{' '}
+              <sup>{verse.verse}</sup> {plainVerseText(verse.text)}{' '}
             </span>
           ))}
         </blockquote>

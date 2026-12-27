@@ -96,7 +96,7 @@ export function SlideStage({ slide, compact = false }: { slide: Slide; compact?:
       <article className={compact ? 'stage-slide compact' : 'stage-slide'}>
         <p className="stage-reference">{slide.reference}</p>
         <p className="stage-scripture">
-          <VerseText text={slide.text} hideParagraphMark />
+          <VerseText text={slide.text} />
         </p>
       </article>
     );
