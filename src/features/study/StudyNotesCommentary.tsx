@@ -3,6 +3,7 @@ import { Copy, FileDown, Presentation, Share2 } from 'lucide-react';
 import { formatStudyExport, parseScriptures, type ParsedScriptureRef } from '../../services/scriptureParser';
 import type { BibleData } from '../../types/bible';
 import type { Commentary } from '../../types/commentary';
+import { downloadStudyNotePdf } from '../../services/studyNotePdf';
 import { StudyPodium } from './StudyPodium';
 
 interface StudyNotesCommentaryProps {
@@ -16,75 +17,6 @@ interface StudyNotesCommentaryProps {
   /** Guest (signed out): composing, parsing, copy/share/PDF/Podium stay local; saving and Teach Mode ask for sign-in. */
   guest?: boolean;
   onRequireSignIn?: (reason: 'commentary' | 'saved-notes') => void;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function printStudyNote(title: string, commentary: string, passages: ParsedScriptureRef[]) {
-  const heading = title.trim() || 'Bible Study Notes';
-  const commentaryHtml = commentary.trim()
-    ? `<h2>Study Commentary &amp; Notes</h2><p class="commentary">${escapeHtml(commentary.trim()).replace(/\n/g, '<br />')}</p>`
-    : '';
-  const passagesHtml = passages
-    .map((passage) => {
-      const verses = passage.verses
-        .map((verse) => `<p><strong>${verse.verse}</strong> ${escapeHtml(verse.plainText)}</p>`)
-        .join('');
-      return `<section><h2>${escapeHtml(passage.referenceLabel)}</h2>${verses}</section>`;
-    })
-    .join('');
-  const html = `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(heading)}</title>
-  <style>
-    body { font-family: Georgia, "Times New Roman", serif; color: #1f1a14; margin: 36px; line-height: 1.5; }
-    h1 { font-size: 26px; margin: 0 0 8px; }
-    h2 { font-size: 18px; margin: 22px 0 8px; }
-    p { margin: 0 0 8px; }
-    .meta { color: #6d6256; margin-bottom: 18px; }
-    .commentary { white-space: normal; }
-    @media print { body { margin: 18mm; } }
-  </style>
-</head>
-<body>
-  <h1>${escapeHtml(heading)}</h1>
-  <p class="meta">King James Version</p>
-  ${commentaryHtml}
-  ${passagesHtml}
-</body>
-</html>`;
-
-  const frame = document.createElement('iframe');
-  frame.setAttribute('aria-hidden', 'true');
-  frame.style.position = 'fixed';
-  frame.style.right = '0';
-  frame.style.bottom = '0';
-  frame.style.width = '0';
-  frame.style.height = '0';
-  frame.style.border = '0';
-  document.body.appendChild(frame);
-  const doc = frame.contentDocument;
-  if (!doc) {
-    frame.remove();
-    return;
-  }
-  doc.open();
-  doc.write(html);
-  doc.close();
-  const win = frame.contentWindow;
-  window.setTimeout(() => {
-    win?.focus();
-    win?.print();
-    window.setTimeout(() => frame.remove(), 1000);
-  }, 250);
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -126,6 +58,7 @@ export function StudyNotesCommentary({
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [podiumOpen, setPodiumOpen] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const activeTitle = useMemo(() => {
     const trimmed = title.trim();
@@ -196,6 +129,56 @@ export function StudyNotesCommentary({
     setParsed(next);
     setHasParsed(true);
     setTab('compose');
+  }
+
+  /**
+   * Download a formatted PDF of the lesson. Scripture references that have not been
+   * parsed yet are parsed automatically so the full KJV text is always included.
+   */
+  async function exportPdf() {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const passages = parseScriptures(content, bible);
+      setParsed(passages);
+      setHasParsed(true);
+      const trimmedTitle = title.trim();
+      const heading = trimmedTitle
+        || (passages.length > 0 ? `Lesson: ${passages.map((item) => item.referenceLabel).join(', ')}` : 'Bible Study Notes');
+      const saved = editingId ? commentaries.find((note) => note.id === editingId) : undefined;
+      const filename = await downloadStudyNotePdf({
+        title: heading,
+        commentary: content,
+        passages,
+        date: saved?.updatedAt ?? saved?.createdAt ?? new Date(),
+      });
+      showToast(`PDF downloaded: ${filename}`);
+    } catch {
+      showToast('Could not create the PDF. Please try again.');
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
+  async function exportSavedPdf(note: Commentary) {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const passages = parseScriptures(note.content, bible);
+      const heading = note.title.trim()
+        || (passages.length > 0 ? `Lesson: ${passages.map((item) => item.referenceLabel).join(', ')}` : 'Bible Study Notes');
+      const filename = await downloadStudyNotePdf({
+        title: heading,
+        commentary: note.content,
+        passages,
+        date: note.updatedAt ?? note.createdAt ?? new Date(),
+      });
+      showToast(`PDF downloaded: ${filename}`);
+    } catch {
+      showToast('Could not create the PDF. Please try again.');
+    } finally {
+      setPdfBusy(false);
+    }
   }
 
   async function share() {
@@ -296,9 +279,15 @@ export function StudyNotesCommentary({
             <h2>Parsed Scripture Previews ({parsed.length})</h2>
             <div className="parsed-actions" role="toolbar" aria-label="Study note actions">
               <button type="button" className="gold-outline" onClick={launchPodium}>PODIUM MODE</button>
-              <button type="button" className="gold-outline" onClick={() => printStudyNote(activeTitle, content, parsed)}>
+              <button
+                type="button"
+                className="gold-outline"
+                disabled={pdfBusy}
+                title="Download a formatted PDF of this lesson"
+                onClick={() => void exportPdf()}
+              >
                 <FileDown size={16} aria-hidden="true" />
-                PDF
+                {pdfBusy ? 'Preparing PDF…' : 'PDF'}
               </button>
               <button type="button" className="gold-outline" onClick={() => void share()}>
                 <Share2 size={16} aria-hidden="true" />
@@ -358,6 +347,16 @@ export function StudyNotesCommentary({
                   </div>
                   <div className="row">
                     <button type="button" className="ghost" onClick={() => loadNote(note)}>Edit</button>
+                    <button
+                      type="button"
+                      className="ghost"
+                      disabled={pdfBusy}
+                      title="Download a formatted PDF of this saved note"
+                      onClick={() => void exportSavedPdf(note)}
+                    >
+                      <FileDown size={14} aria-hidden="true" />
+                      PDF
+                    </button>
                     <button
                       type="button"
                       className="ghost"
