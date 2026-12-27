@@ -3,7 +3,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, Highlighter, Presentation, Sear
 import { BookNavigator } from './BookNavigator';
 import { StudyNotesCommentary } from './StudyNotesCommentary';
 import { SpeechBar, type ListenSource } from './SpeechBar';
-import { useSpeechReader, type SpeechVerse } from '../../hooks/useSpeechReader';
+import { useStudyVoiceReader } from '../../hooks/useStudyVoiceReader';
+import type { SpeechVerse } from '../../hooks/useSpeechReader';
 import { VerseText } from '../../components/VerseText';
 import { adjacentChapter, getBook, getChapter, plainVerseText, searchBible } from '../../services/bibleService';
 import { readLastRead, writeLastRead } from '../../services/lastRead';
@@ -97,7 +98,7 @@ export function StudyMode({
   const [readerJump, setReaderJump] = useState(0);
   const [actionHint, setActionHint] = useState<string | null>(null);
   const locationReadyRef = useRef(false);
-  const speech = useSpeechReader();
+  const speech = useStudyVoiceReader();
   const [listenOpen, setListenOpen] = useState(false);
   const [listenSource, setListenSource] = useState<ListenSource>('chapter');
   const stopSpeech = speech.stop;
@@ -282,6 +283,7 @@ export function StudyMode({
   function startListening(source: ListenSource) {
     setListenSource(source);
     setListenOpen(true);
+    speech.restoreEngine();
     if (speech.supported) speech.play(versesToSpeech(source));
   }
 
@@ -292,6 +294,7 @@ export function StudyMode({
     }
     setListenSource(selected ? 'selected' : 'chapter');
     setListenOpen(true);
+    speech.restoreEngine();
   }
 
   function changeListenSource(source: ListenSource) {
@@ -543,6 +546,12 @@ export function StudyMode({
         {listenOpen ? (
           <SpeechBar
             supported={speech.supported}
+            engine={speech.engine}
+            notice={speech.notice}
+            kokoro={speech.kokoro}
+            onEngineChange={speech.setEngine}
+            onKokoroVoiceChange={speech.setKokoroVoice}
+            onDismissNotice={speech.dismissNotice}
             status={speech.status}
             rate={speech.rate}
             voiceURI={speech.voiceURI}
