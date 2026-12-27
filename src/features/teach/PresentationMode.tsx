@@ -1,18 +1,32 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  BookOpen,
   ExternalLink,
   EyeOff,
   Globe,
   Maximize,
   Monitor,
+  MonitorUp,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
   Settings,
 } from 'lucide-react';
-import { VerseText } from '../../components/VerseText';
 import { resolveMediaUrl, type ResolvedMedia } from '../../services/mediaUrl';
+import {
+  DEFAULT_LOGO,
+  LOGO_KEY,
+  createOperatorSync,
+  openAudienceWindow,
+  readLogo,
+  type LogoSettings,
+  type OperatorSync,
+  type OutputState,
+} from '../../services/liveOutputSync';
 import type { Slide } from '../../types/teach';
+import { OutputStage, SlideStage } from './OutputStage';
+
+export { SlideStage } from './OutputStage';
 
 interface PresentationModeProps {
   title: string;
@@ -21,37 +35,22 @@ interface PresentationModeProps {
   onExit: () => void;
 }
 
-/** What the audience sees on the stage, like EasyWorship's output buttons. */
-type OutputState = 'live' | 'logo' | 'black' | 'clear';
-
-interface LogoSettings {
-  title: string;
-  subtitle: string;
-}
-
-const LOGO_KEY = 'bible-study-logo-screen';
-const DEFAULT_LOGO: LogoSettings = { title: 'Bible Study', subtitle: '' };
-
-function readLogo(): LogoSettings {
-  try {
-    const raw = localStorage.getItem(LOGO_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<LogoSettings>;
-      return {
-        title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title : DEFAULT_LOGO.title,
-        subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle : '',
-      };
-    }
-  } catch {
-    // Ignore unreadable storage.
-  }
-  return DEFAULT_LOGO;
-}
-
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
+export function slideLabel(slide: Slide): string {
+  if (slide.type === 'scripture') return slide.reference;
+  if (slide.type === 'media') return slide.title || (resolveMediaUrl(slide.url)?.kind === 'youtube' ? 'YouTube video' : 'Website');
+  return slide.title || 'Teaching note';
+}
+
+export function slideKind(slide: Slide): string {
+  if (slide.type === 'scripture') return 'Scripture';
+  if (slide.type === 'media') return resolveMediaUrl(slide.url)?.kind === 'youtube' ? 'YouTube' : 'Website';
+  return 'Teaching note';
 }
 
 export function PresentationMode({ title, slides, startIndex, onExit }: PresentationModeProps) {
@@ -64,8 +63,13 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
   const [urlError, setUrlError] = useState<string | null>(null);
   const [logo, setLogo] = useState<LogoSettings>(readLogo);
   const [logoEditorOpen, setLogoEditorOpen] = useState(false);
+  const [railOpen, setRailOpen] = useState(true);
+  const [audienceConnected, setAudienceConnected] = useState(false);
+  const [popupBlocked, setPopupBlocked] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
+  const syncRef = useRef<OperatorSync | null>(null);
+  const railActiveRef = useRef<HTMLButtonElement>(null);
 
   const slide = slides[index];
   const slideMedia = slide?.type === 'media' ? resolveMediaUrl(slide.url) : null;
@@ -128,6 +132,37 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
   const toggleOutput = useCallback((next: OutputState) => {
     setOutput((current) => (current === next ? 'live' : next));
   }, []);
+
+  const openSecondMonitor = useCallback(() => {
+    setPopupBlocked(!openAudienceWindow());
+  }, []);
+
+  // Second-monitor sync: publish every change of the live output.
+  useEffect(() => {
+    const sync = createOperatorSync((connected) => setAudienceConnected(connected));
+    syncRef.current = sync;
+    return () => {
+      sync.close();
+      syncRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    syncRef.current?.publish({
+      output,
+      slide: slide ?? null,
+      overlay,
+      overlayLabel,
+      logo,
+      scheduleTitle: title,
+      index,
+      total: slides.length,
+    });
+  }, [output, slide, overlay, overlayLabel, logo, title, index, slides.length]);
+
+  useEffect(() => {
+    railActiveRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [index, railOpen]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -216,60 +251,22 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
   const webActive = output === 'live' && activeMedia !== null;
 
   return (
-    <div className="presentation" ref={rootRef} role="dialog" aria-label="Presentation">
-      <div className="presentation-top">
-        <span>{title}</span>
-        <div className="presentation-top-actions">
+    <div className="presentation operator-console" ref={rootRef} role="dialog" aria-label="Presentation">
+      <div className="presentation-top operator-top">
+        <div className="operator-title">
           <button
             type="button"
             className="ghost light icon-button"
-            onClick={() => setLogoEditorOpen((open) => !open)}
-            aria-label="Logo screen settings"
-            title="Logo screen settings"
+            onClick={() => setRailOpen((open) => !open)}
+            aria-label={railOpen ? 'Hide schedule rail' : 'Show schedule rail'}
+            aria-pressed={railOpen}
+            title={railOpen ? 'Hide schedule rail' : 'Show schedule rail'}
           >
-            <Settings size={16} aria-hidden="true" />
+            {railOpen ? <PanelLeftClose size={16} aria-hidden="true" /> : <PanelLeftOpen size={16} aria-hidden="true" />}
           </button>
-          <button type="button" className="ghost light" onClick={toggleFullscreen} aria-label="Toggle fullscreen" title="Fullscreen (F)">
-            <Maximize size={16} aria-hidden="true" />
-          </button>
-          <button type="button" className="ghost light" onClick={onExit}>
-            Exit
-          </button>
+          <span className="operator-schedule-title">{title}</span>
         </div>
-      </div>
 
-      {logoEditorOpen ? (
-        <LogoEditor initial={logo} onCancel={() => setLogoEditorOpen(false)} onSave={saveLogo} />
-      ) : null}
-
-      <div className="presentation-stage">
-        <div className={output === 'live' ? 'stage-layer visible' : 'stage-layer'} aria-hidden={output !== 'live'}>
-          {output !== 'live' ? null : overlay ? (
-            <MediaFrame media={overlay} label={overlayLabel || (overlay.kind === 'youtube' ? 'YouTube video' : 'Website')} />
-          ) : !slide ? (
-            <p>This schedule has no slides.</p>
-          ) : slide.type === 'media' ? (
-            slideMedia ? (
-              <MediaFrame media={slideMedia} label={slide.title || (slideMedia.kind === 'youtube' ? 'YouTube video' : 'Website')} />
-            ) : (
-              <p>This media slide has no valid web address.</p>
-            )
-          ) : (
-            <SlideStage slide={slide} />
-          )}
-        </div>
-        <div className={output === 'logo' ? 'stage-layer logo-screen visible' : 'stage-layer logo-screen'} aria-hidden={output !== 'logo'}>
-          <div className="logo-mark" aria-hidden="true">
-            <BookOpen size={72} />
-          </div>
-          <p className="logo-title">{logo.title}</p>
-          {logo.subtitle ? <p className="logo-subtitle">{logo.subtitle}</p> : null}
-        </div>
-        <div className={output === 'clear' ? 'stage-layer clear-screen visible' : 'stage-layer clear-screen'} aria-hidden={output !== 'clear'} />
-        <div className={output === 'black' ? 'stage-layer black-screen visible' : 'stage-layer black-screen'} aria-hidden={output !== 'black'} />
-      </div>
-
-      <div className="presentation-controls">
         <div className="output-controls" role="group" aria-label="Output">
           <button
             type="button"
@@ -296,7 +293,7 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
             className={output === 'black' ? 'output-button active' : 'output-button'}
             aria-pressed={output === 'black'}
             onClick={() => toggleOutput('black')}
-            title="Black screen (B)"
+            title="Fade to black (B)"
           >
             <Moon size={16} aria-hidden="true" />
             Black
@@ -322,6 +319,90 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
             Web / Media
           </button>
         </div>
+
+        <div className="presentation-top-actions">
+          <button
+            type="button"
+            className={audienceConnected ? 'output-button second-monitor connected' : 'output-button second-monitor'}
+            onClick={openSecondMonitor}
+            title={audienceConnected ? 'Audience window connected. Click to focus it.' : 'Open the Audience window for a second monitor'}
+          >
+            <MonitorUp size={16} aria-hidden="true" />
+            Second Monitor
+          </button>
+          <span className={audienceConnected ? 'audience-badge connected' : 'audience-badge'} role="status">
+            <span className="audience-dot" aria-hidden="true" />
+            {audienceConnected ? 'Audience connected' : 'Audience not connected'}
+          </span>
+          <button
+            type="button"
+            className="ghost light icon-button"
+            onClick={() => setLogoEditorOpen((open) => !open)}
+            aria-label="Logo screen settings"
+            title="Logo screen settings"
+          >
+            <Settings size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="ghost light" onClick={toggleFullscreen} aria-label="Toggle fullscreen" title="Fullscreen (F)">
+            <Maximize size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="ghost light" onClick={onExit} title="Exit (Esc)">
+            Exit
+          </button>
+        </div>
+      </div>
+
+      {logoEditorOpen ? (
+        <LogoEditor initial={logo} onCancel={() => setLogoEditorOpen(false)} onSave={saveLogo} />
+      ) : null}
+
+      <div className={railOpen ? 'operator-body with-rail' : 'operator-body'}>
+        {railOpen ? (
+          <aside className="schedule-rail" aria-label="Schedule slide rail">
+            <h3>Schedule</h3>
+            <ol>
+              {slides.map((item, itemIndex) => {
+                const active = itemIndex === index;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      ref={active ? railActiveRef : undefined}
+                      className={active ? 'rail-slide active' : 'rail-slide'}
+                      aria-current={active ? 'true' : undefined}
+                      onClick={() => go(itemIndex)}
+                      title="Send this slide live"
+                    >
+                      <span className="rail-thumb">
+                        <SlideStage slide={item} compact />
+                      </span>
+                      <span className="rail-meta">
+                        <span className="slide-index">{itemIndex + 1}</span>
+                        <span className="rail-label">{slideLabel(item)}</span>
+                        <span className="rail-kind">{slideKind(item)}</span>
+                      </span>
+                      {active ? <span className="rail-live-tag">{output === 'live' && !overlay ? 'LIVE' : 'SELECTED'}</span> : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            {slides.length === 0 ? <p className="rail-empty">No slides in this schedule.</p> : null}
+          </aside>
+        ) : null}
+
+        <div className="operator-stage-column">
+          <OutputStage
+            state={{ output, slide: slide ?? null, overlay, overlayLabel, logo }}
+          />
+          <div className="operator-notes" aria-label="Speaker notes">
+            <span className="operator-notes-label">Speaker notes</span>
+            <p>{slide?.speakerNotes ? slide.speakerNotes : 'No speaker notes for this slide.'}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="presentation-controls">
         <form className="media-form" onSubmit={submitUrl}>
           <input
             ref={urlRef}
@@ -348,6 +429,11 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
             Back to slides
           </button>
         ) : null}
+        {popupBlocked ? (
+          <span className="media-error" role="alert">
+            The browser blocked the Audience window. Allow pop-ups for this site and try again.
+          </span>
+        ) : null}
       </div>
       {urlError ? <p className="media-error" role="alert">{urlError}</p> : null}
 
@@ -356,28 +442,8 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
         <span className="presentation-help">
           Left/Right arrows or Space to move · F fullscreen · L logo · B black · C clear · W web · Esc exit
         </span>
-        {slide?.speakerNotes ? <p className="speaker-notes">{slide.speakerNotes}</p> : null}
+        <span className="presentation-help">{output === 'live' ? (webActive ? 'Web / Media live' : 'Live') : output === 'logo' ? 'Logo' : output === 'black' ? 'Black' : 'Clear'}</span>
       </div>
-    </div>
-  );
-}
-
-function MediaFrame({ media, label }: { media: ResolvedMedia; label: string }) {
-  return (
-    <div className="media-frame">
-      <iframe
-        key={media.embedUrl}
-        src={media.embedUrl}
-        title={label}
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-        allowFullScreen
-        referrerPolicy="strict-origin-when-cross-origin"
-      />
-      {media.kind === 'web' ? (
-        <p className="media-frame-note">
-          Some websites block being shown inside another page. If this stays blank, use “Open in new tab”.
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -417,36 +483,5 @@ function LogoEditor({
         </button>
       </div>
     </form>
-  );
-}
-
-export function SlideStage({ slide, compact = false }: { slide: Slide; compact?: boolean }) {
-  if (slide.type === 'scripture') {
-    return (
-      <article className={compact ? 'stage-slide compact' : 'stage-slide'}>
-        <p className="stage-reference">{slide.reference}</p>
-        <p className="stage-scripture">
-          <VerseText text={slide.text} />
-        </p>
-      </article>
-    );
-  }
-  if (slide.type === 'media') {
-    const media = resolveMediaUrl(slide.url);
-    return (
-      <article className={compact ? 'stage-slide compact media-slide-preview' : 'stage-slide media-slide-preview'}>
-        <Globe size={compact ? 32 : 56} aria-hidden="true" />
-        <h2 className="stage-title">{slide.title || (media?.kind === 'youtube' ? 'YouTube video' : 'Website')}</h2>
-        <p className="stage-subtitle media-url">{slide.url}</p>
-        <p className="stage-subtitle">{media?.kind === 'youtube' ? 'YouTube' : 'Website'} · shown on stage in Go Live</p>
-      </article>
-    );
-  }
-  return (
-    <article className={compact ? 'stage-slide compact' : 'stage-slide'}>
-      <h2 className="stage-title">{slide.title || 'Untitled slide'}</h2>
-      {slide.subtitle ? <p className="stage-subtitle">{slide.subtitle}</p> : null}
-      <p className="stage-body">{slide.body}</p>
-    </article>
   );
 }

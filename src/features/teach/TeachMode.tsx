@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Presentation, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, MonitorUp, Plus, Presentation, Trash2 } from 'lucide-react';
 import { getBook, getChapter, getPassageVerses, plainVerseText } from '../../services/bibleService';
 import { formatReference, normalizeRange } from '../../services/reference';
 import type { BibleData } from '../../types/bible';
@@ -7,6 +7,7 @@ import type { VerseSelection } from '../../types/study';
 import { resolveMediaUrl } from '../../services/mediaUrl';
 import type { MediaSlide, NoteSlide, Schedule, ScriptureSlide, Slide } from '../../types/teach';
 import { PresentationMode, SlideStage } from './PresentationMode';
+import { createOperatorSync, openAudienceWindow } from '../../services/liveOutputSync';
 
 interface TeachModeProps {
   bible: BibleData;
@@ -44,6 +45,22 @@ export function TeachMode({
   const [newTitle, setNewTitle] = useState('');
   const [renameValue, setRenameValue] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const [audienceConnected, setAudienceConnected] = useState(false);
+  const [audienceMessage, setAudienceMessage] = useState<string | null>(null);
+
+  // Track whether the second-monitor Audience window is open, and answer its state requests.
+  useEffect(() => {
+    const sync = createOperatorSync((connected) => setAudienceConnected(connected));
+    return () => sync.close();
+  }, []);
+
+  function openSecondMonitor() {
+    setAudienceMessage(
+      openAudienceWindow()
+        ? null
+        : 'The browser blocked the Audience window. Allow pop-ups for this site and try again.',
+    );
+  }
 
   const active = schedules.find((schedule) => schedule.id === activeId) ?? schedules[0] ?? null;
 
@@ -222,6 +239,19 @@ export function TeachMode({
                 </button>
                 <button
                   type="button"
+                  className="ghost"
+                  onClick={openSecondMonitor}
+                  title={audienceConnected ? 'Audience window connected. Click to focus it.' : 'Open the Audience window for a second monitor'}
+                >
+                  <MonitorUp size={16} aria-hidden="true" />
+                  {audienceConnected ? 'Focus Second Monitor' : 'Open Second Monitor'}
+                </button>
+                <span className={audienceConnected ? 'audience-badge light-surface connected' : 'audience-badge light-surface'} role="status">
+                  <span className="audience-dot" aria-hidden="true" />
+                  {audienceConnected ? 'Audience connected' : 'Audience not connected'}
+                </span>
+                <button
+                  type="button"
                   className="ghost danger"
                   onClick={() => {
                     if (window.confirm(`Delete schedule “${active.title}”?`)) void onDelete(active.id);
@@ -233,6 +263,7 @@ export function TeachMode({
               </div>
             </div>
             {message ? <p className="muted">{message}</p> : null}
+            {audienceMessage ? <p className="muted" role="alert">{audienceMessage}</p> : null}
             <ol className="slide-list">
               {active.slides.map((slide, index) => (
                 <li key={slide.id}>

@@ -651,3 +651,163 @@ select, input, textarea {
   .media-form input { min-width: 0; width: 100%; }
   .theme-toggle { margin-left: auto; }
 }
+
+/* ---------- EasyWorship-style operator console and second-monitor Audience Output ---------- */
+.operator-console { grid-template-rows: auto minmax(0, 1fr) auto auto auto; padding: 12px 16px; gap: 8px; }
+.operator-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.operator-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.operator-schedule-title { font-weight: 700; color: #f8f1e6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+.operator-top .output-controls { justify-content: center; }
+.operator-top .output-button { padding: 8px 14px; font-size: 1rem; }
+
+.audience-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: #bba98f;
+  white-space: nowrap;
+}
+.audience-dot { width: 9px; height: 9px; border-radius: 50%; background: #7a6f62; display: inline-block; }
+.audience-badge.connected { color: #9be29b; }
+.audience-badge.connected .audience-dot { background: #3fbf5f; box-shadow: 0 0 0 3px rgba(63, 191, 95, 0.25); }
+.audience-badge.light-surface { color: var(--muted); align-self: center; }
+.audience-badge.light-surface.connected { color: #2e8b46; }
+:root[data-theme="dark"] .audience-badge.light-surface.connected { color: #7fd695; }
+.output-button.second-monitor.connected { border-color: #3fbf5f; }
+
+.operator-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-height: 0; }
+.operator-body.with-rail { grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); }
+.schedule-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid rgba(248, 244, 236, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 8px;
+}
+.schedule-rail h3 { margin: 2px 4px 8px; font-size: 0.95rem; color: #d9cbb8; letter-spacing: 0.04em; text-transform: uppercase; }
+.schedule-rail ol { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: grid; gap: 6px; align-content: start; }
+.rail-slide {
+  position: relative;
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  padding: 6px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: #f8f4ec;
+}
+.rail-slide:hover { background: rgba(248, 244, 236, 0.1); }
+.rail-slide.active { border-color: #d9534f; background: rgba(217, 83, 79, 0.14); }
+.rail-thumb {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #16120e;
+  padding: 6px;
+  pointer-events: none;
+}
+.rail-thumb .stage-slide { height: 100%; display: grid; align-content: center; text-align: center; overflow: hidden; }
+.rail-thumb .stage-reference, .rail-thumb .stage-title { font-size: 0.75rem; margin: 0 0 2px; }
+.rail-thumb .stage-scripture, .rail-thumb .stage-body { font-size: 0.62rem; line-height: 1.25; }
+.rail-thumb .stage-subtitle { font-size: 0.6rem; margin: 0; }
+.rail-thumb .media-slide-preview svg { width: 18px; height: 18px; }
+.rail-meta { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: baseline; }
+.rail-meta .slide-index { color: #f0d7a8; font-size: 0.85rem; }
+.rail-label { font-size: 0.9rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-kind { grid-column: 2; font-size: 0.75rem; color: #bba98f; }
+.rail-live-tag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #d9534f;
+  color: #fff;
+}
+.rail-slide.active .rail-live-tag:not(:empty) { background: #d9534f; }
+.rail-empty { color: #bba98f; margin: 4px; }
+
+.operator-stage-column { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; min-height: 0; }
+.operator-stage-column .presentation-stage {
+  border-radius: 12px;
+  border: 1px solid rgba(248, 244, 236, 0.12);
+  background: #070605;
+  overflow: hidden;
+}
+.operator-notes {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: start;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(248, 244, 236, 0.1);
+  max-height: 110px;
+  overflow-y: auto;
+}
+.operator-notes-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #f0d7a8; padding-top: 3px; }
+.operator-notes p { margin: 0; color: #d9cbb8; white-space: pre-wrap; }
+
+/* Slide-to-slide crossfade inside the live layer */
+.slide-fade {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 12px;
+  opacity: 1;
+  transition: opacity 0.45s ease;
+}
+.slide-fade.entering { opacity: 0; }
+.slide-fade.previous { opacity: 0; pointer-events: none; }
+.stage-layer { padding: 0; }
+
+/* Audience Output window */
+body.audience-output-body { margin: 0; overflow: hidden; background: #000; }
+.audience-output {
+  position: fixed;
+  inset: 0;
+  background: #070605;
+  color: #f8f4ec;
+  cursor: none;
+}
+.audience-output:hover { cursor: default; }
+.audience-stage { position: absolute; inset: 0; padding: 4vh 5vw; }
+.audience-stage .stage-scripture, .audience-stage .stage-body { font-size: clamp(2rem, 5.2vw, 5.6rem); }
+.audience-stage .stage-reference, .audience-stage .stage-title { font-size: clamp(1.6rem, 3.4vw, 3.6rem); }
+.audience-stage .media-frame iframe { border-radius: 0; }
+.audience-stage .slide-fade { padding: 4vh 5vw; }
+.audience-hint {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 5;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(20, 17, 14, 0.72);
+  color: #f8f1e6;
+  font-size: 0.9rem;
+  border: 1px solid rgba(248, 244, 236, 0.18);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  pointer-events: none;
+}
+.audience-hint.visible { opacity: 1; }
+
+@media (max-width: 900px) {
+  .operator-body.with-rail { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .schedule-rail { max-height: 180px; }
+  .schedule-rail ol { grid-auto-flow: column; grid-auto-columns: 160px; overflow-x: auto; overflow-y: hidden; }
+}
+
