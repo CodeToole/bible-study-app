@@ -1650,3 +1650,117 @@ h1, h2, h3, .brand, .book-label, .reader-title, .dash-reference, .votd-text, .vo
   .simple-send { min-width: 0; width: 100%; }
   .simple-preview { padding: 22px 18px; }
 }
+/* Study Mode voice reader (navy + gold audio bar) */
+.speech-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 14px 0 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #0b1428;
+  color: #f3ecdc;
+  border: 1px solid rgba(226, 185, 91, 0.45);
+  box-shadow: 0 8px 22px rgba(6, 11, 24, 0.22);
+}
+:root[data-theme="light"] .speech-bar { background: #0f1a30; }
+.speech-bar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--serif);
+  font-weight: 700;
+  color: #f3d37a;
+  padding-right: 4px;
+}
+.speech-controls { display: inline-flex; gap: 6px; }
+.speech-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.speech-play {
+  background: #e2b95b;
+  color: #0b1428;
+  border: 1px solid #e2b95b;
+  padding: 6px 14px;
+}
+.speech-play:hover { background: #f3d37a; }
+.speech-stop {
+  background: transparent;
+  color: #f3ecdc;
+  border: 1px solid rgba(226, 185, 91, 0.45);
+  padding: 6px 12px;
+}
+.speech-stop:hover:not(:disabled) { border-color: #f3d37a; }
+.speech-stop:disabled { opacity: 0.45; cursor: default; }
+.speech-sources {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(226, 185, 91, 0.3);
+}
+.speech-source {
+  background: transparent;
+  color: #d9d2c0;
+  border: 1px solid transparent;
+  padding: 4px 10px;
+  font-size: 0.88rem;
+}
+.speech-source:hover { color: #f3d37a; }
+.speech-source.active { background: #e2b95b; color: #0b1428; }
+.speech-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: #c9c2b0;
+}
+.speech-field select {
+  background: #111d36;
+  color: #f3ecdc;
+  border: 1px solid rgba(226, 185, 91, 0.4);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font: inherit;
+  max-width: 180px;
+}
+.speech-status {
+  margin: 0;
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: 0.9rem;
+  color: #f3d37a;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.speech-status.error { color: #f6b0b0; font-style: normal; white-space: normal; }
+.speech-unsupported { margin: 0; flex: 1 1 240px; color: #f3ecdc; font-size: 0.92rem; }
+.speech-close {
+  margin-left: auto;
+  background: transparent;
+  color: #d9d2c0;
+  border: 1px solid transparent;
+  padding: 5px;
+}
+.speech-close:hover { color: #f3d37a; border-color: rgba(226, 185, 91, 0.45); }
+
+/* Verse currently being read aloud: gold left accent and a soft glow. */
+.reader .verse.speaking {
+  box-shadow: inset 3px 0 0 var(--gold), 0 0 0 1px var(--gold-line), 0 0 18px rgba(212, 175, 55, 0.18);
+  background-color: rgba(226, 185, 91, 0.1);
+  border-radius: 8px;
+  transition: box-shadow 180ms ease, background-color 180ms ease;
+}
+.selection-toolbar .selection-listen { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 640px) {
+  .speech-status { flex-basis: 100%; }
+}

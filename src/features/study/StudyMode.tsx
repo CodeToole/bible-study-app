@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Highlighter, Presentation, Search, StickyNote, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Highlighter, Presentation, Search, StickyNote, Volume2, X } from 'lucide-react';
 import { BookNavigator } from './BookNavigator';
 import { StudyNotesCommentary } from './StudyNotesCommentary';
+import { SpeechBar, type ListenSource } from './SpeechBar';
+import { useSpeechReader, type SpeechVerse } from '../../hooks/useSpeechReader';
 import { VerseText } from '../../components/VerseText';
 import { adjacentChapter, getBook, getChapter, plainVerseText, searchBible } from '../../services/bibleService';
 import { readLastRead, writeLastRead } from '../../services/lastRead';
@@ -44,6 +46,8 @@ interface StudyModeProps {
   /** A chapter (and optional verse range) to open, requested from the Home dashboard. */
   openRequest?: StudyOpenRequest | null;
   onOpenRequestConsumed?: () => void;
+  /** False while another app mode (Home or Teach) is showing; the reader stays mounted but hidden. */
+  active?: boolean;
 }
 
 export interface StudyOpenRequest {
@@ -71,6 +75,7 @@ export function StudyMode({
   onSendCommentaryToTeach,
   openRequest,
   onOpenRequestConsumed,
+  active = true,
 }: StudyModeProps) {
   // Start where the reader left off on this device (Genesis 1 when nothing is saved yet).
   const [initialLocation] = useState(() => readLastRead());
@@ -87,6 +92,10 @@ export function StudyMode({
   const [readerJump, setReaderJump] = useState(0);
   const [actionHint, setActionHint] = useState<string | null>(null);
   const locationReadyRef = useRef(false);
+  const speech = useSpeechReader();
+  const [listenOpen, setListenOpen] = useState(false);
+  const [listenSource, setListenSource] = useState<ListenSource>('chapter');
+  const stopSpeech = speech.stop;
 
   const book = getBook(bible, bookNumber) ?? bible.books[0];
   const chapter = getChapter(bible, book.bookNumber, chapterNumber) ?? book.chapters[0];
@@ -128,6 +137,7 @@ export function StudyMode({
   );
 
   function goTo(nextBook: number, nextChapter: number) {
+    if (nextBook !== bookNumber || nextChapter !== chapterNumber) stopSpeech();
     setBookNumber(nextBook);
     setChapterNumber(nextChapter);
     setQuery('');
@@ -221,6 +231,89 @@ export function StudyMode({
     goTo(passage.bookNumber, passage.chapter);
     setReaderJump((value) => value + 1);
   }
+
+  // Voice reader sources: the whole chapter, the current selection, or this chapter's highlighted verses.
+  const chapterLabel = `${book.name} ${chapter.chapter}`;
+  const highlightedVerses = chapter.verses.filter((verse) => Boolean(highlightForVerse(verse.verse)));
+  const hasHighlights = highlightedVerses.length > 0;
+  const selectionLabel = selected
+    ? selected.startVerse === selected.endVerse
+      ? `Selected (v. ${selected.startVerse})`
+      : `Selected (v. ${selected.startVerse}–${selected.endVerse})`
+    : null;
+  const effectiveSource: ListenSource =
+    listenSource === 'selected' && !selected
+      ? 'chapter'
+      : listenSource === 'highlighted' && !hasHighlights
+        ? 'chapter'
+        : listenSource;
+
+  function versesToSpeech(source: ListenSource): SpeechVerse[] {
+    let verses = chapter.verses;
+    if (source === 'selected' && selected) {
+      verses = verses.filter((verse) => verse.verse >= selected.startVerse && verse.verse <= selected.endVerse);
+    } else if (source === 'highlighted') {
+      verses = highlightedVerses;
+    }
+    return verses.map((verse) => ({
+      verse: verse.verse,
+      text: plainVerseText(verse.text),
+      label: `${book.name} ${chapter.chapter}:${verse.verse}`,
+    }));
+  }
+
+  function startListening(source: ListenSource) {
+    setListenSource(source);
+    setListenOpen(true);
+    if (speech.supported) speech.play(versesToSpeech(source));
+  }
+
+  function openListenFromHeader() {
+    if (listenOpen && speech.status === 'idle') {
+      setListenOpen(false);
+      return;
+    }
+    setListenSource(selected ? 'selected' : 'chapter');
+    setListenOpen(true);
+  }
+
+  function changeListenSource(source: ListenSource) {
+    setListenSource(source);
+    if (speech.status !== 'idle' && speech.supported) speech.play(versesToSpeech(source));
+  }
+
+  function togglePlayPause() {
+    if (!speech.supported) return;
+    if (speech.status === 'playing') speech.pause();
+    else if (speech.status === 'paused') speech.resume();
+    else speech.play(versesToSpeech(effectiveSource));
+  }
+
+  function closeListen() {
+    stopSpeech();
+    setListenOpen(false);
+  }
+
+  // Stop reading when the chapter changes for any reason (sidebar, navigator, notes, dashboard).
+  useEffect(() => {
+    stopSpeech();
+  }, [chapterKey, stopSpeech]);
+
+  // Stop reading when leaving the Reader for Study Notes & Commentary, or leaving Study Mode for Home or Teach.
+  useEffect(() => {
+    if (workspace !== 'reader' || !active) {
+      stopSpeech();
+      setListenOpen(false);
+    }
+  }, [workspace, active, stopSpeech]);
+
+  // Gently keep the verse being read in view.
+  const speakingVerse = speech.status === 'idle' ? null : speech.currentVerse;
+  useEffect(() => {
+    if (speakingVerse === null) return;
+    const element = document.querySelector(`.reader [data-verse="${speakingVerse}"]`);
+    element?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [speakingVerse]);
 
   const previous = adjacentChapter(bible, book.bookNumber, chapter.chapter, -1);
   const next = adjacentChapter(bible, book.bookNumber, chapter.chapter, 1);
@@ -362,6 +455,16 @@ export function StudyMode({
           <div className="reader-actions" role="toolbar" aria-label="Reader actions">
             <button
               type="button"
+              className={listenOpen ? 'ghost reader-action listen-action active' : 'ghost reader-action listen-action'}
+              aria-pressed={listenOpen}
+              onClick={openListenFromHeader}
+              title={selected ? 'Listen to the selected verses or this chapter' : 'Listen to this chapter'}
+            >
+              <Volume2 size={16} aria-hidden="true" />
+              Listen
+            </button>
+            <button
+              type="button"
               className="ghost reader-action"
               onClick={() => {
                 if (!selected) {
@@ -420,6 +523,28 @@ export function StudyMode({
           </div>
         </div>
 
+        {listenOpen ? (
+          <SpeechBar
+            supported={speech.supported}
+            status={speech.status}
+            rate={speech.rate}
+            voiceURI={speech.voiceURI}
+            voices={speech.voices}
+            currentLabel={speech.currentLabel}
+            error={speech.error}
+            source={effectiveSource}
+            chapterLabel={chapterLabel}
+            selectionLabel={selectionLabel}
+            hasHighlights={hasHighlights}
+            onSourceChange={changeListenSource}
+            onPlayPause={togglePlayPause}
+            onStop={stopSpeech}
+            onRateChange={speech.setRate}
+            onVoiceChange={speech.setVoiceURI}
+            onClose={closeListen}
+          />
+        ) : null}
+
         <h2 className="reader-title">
           {book.name} {chapter.chapter}
         </h2>
@@ -439,6 +564,7 @@ export function StudyMode({
               'verse',
               inSelection ? 'selected' : '',
               highlight ? `hl-${normalizeHighlightColor(highlight.color)}` : '',
+              speakingVerse === verse.verse ? 'speaking' : '',
             ]
               .filter(Boolean)
               .join(' ');
@@ -491,6 +617,15 @@ export function StudyMode({
                 Clear highlight
               </button>
             </div>
+            <button
+              type="button"
+              className="ghost selection-listen"
+              onClick={() => startListening('selected')}
+              title="Listen to the selected verses"
+            >
+              <Volume2 size={16} aria-hidden="true" />
+              Listen
+            </button>
             <button
               type="button"
               className="primary"

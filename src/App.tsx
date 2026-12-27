@@ -225,6 +225,7 @@ export default function App() {
       ) : null}
       <div className="mode-pane" hidden={mode !== 'study'}>
         <StudyMode
+          active={mode === 'study'}
           openRequest={studyRequest}
           onOpenRequestConsumed={() => setStudyRequest(null)}
           bible={bibleData}
