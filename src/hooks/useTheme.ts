@@ -12,7 +12,8 @@ function readPreference(): ThemePreference {
   } catch {
     // localStorage can be unavailable (private mode); fall back to system.
   }
-  return 'system';
+  // First visit: show the signature dark navy + gold look.
+  return 'dark';
 }
 
 function systemTheme(): ResolvedTheme {
@@ -25,8 +26,8 @@ function applyTheme(theme: ResolvedTheme) {
 }
 
 /**
- * Theme preference: follows the system setting by default, and a manual
- * light/dark choice is remembered in localStorage.
+ * Theme preference: dark (the signature navy + gold look) on first visit.
+ * A manual Dark, Light, or System choice is remembered in localStorage.
  */
 export function useTheme() {
   const [preference, setPreferenceState] = useState<ThemePreference>(readPreference);
@@ -48,8 +49,8 @@ export function useTheme() {
   const setPreference = useCallback((next: ThemePreference) => {
     setPreferenceState(next);
     try {
-      if (next === 'system') localStorage.removeItem(STORAGE_KEY);
-      else localStorage.setItem(STORAGE_KEY, next);
+      // Store 'system' explicitly so it is distinct from a first visit (which defaults to dark).
+      localStorage.setItem(STORAGE_KEY, next);
     } catch {
       // Ignore storage failures; the theme still applies for this session.
     }

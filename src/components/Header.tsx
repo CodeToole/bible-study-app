@@ -1,9 +1,10 @@
-import { BookOpen, LogOut, Presentation } from 'lucide-react';
+import { BookOpen, Home, LogOut, Presentation } from 'lucide-react';
 import { useAuth } from '../hooks/AuthContext';
 import type { ResolvedTheme, ThemePreference } from '../hooks/useTheme';
+import { OpenBookLogo } from './OpenBookLogo';
 import { ThemeToggle } from './ThemeToggle';
 
-export type AppMode = 'study' | 'teach';
+export type AppMode = 'home' | 'study' | 'teach';
 
 interface HeaderProps {
   mode: AppMode;
@@ -20,11 +21,20 @@ export function Header({ mode, onModeChange, themePreference, resolvedTheme, onT
 
   return (
     <header className="app-header">
-      <div className="brand">
-        <BookOpen size={22} aria-hidden="true" />
+      <button type="button" className="brand brand-button" onClick={() => onModeChange('home')} aria-label="Bible Study App home" title="Home">
+        <OpenBookLogo size={34} className="brand-logo" />
         <span>Bible Study App</span>
-      </div>
+      </button>
       <nav className="mode-tabs" aria-label="App mode">
+        <button
+          type="button"
+          className={mode === 'home' ? 'tab active' : 'tab'}
+          aria-pressed={mode === 'home'}
+          onClick={() => onModeChange('home')}
+        >
+          <Home size={16} aria-hidden="true" />
+          Home
+        </button>
         <button
           type="button"
           className={mode === 'study' ? 'tab active' : 'tab'}

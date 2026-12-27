@@ -24,6 +24,8 @@ interface TeachModeProps {
   commentaries: Commentary[];
   pendingTeachImport: TeachImportRequest | null;
   onTeachImportConsumed: () => void;
+  /** Incremented by the Home dashboard's "Go Live" button to start presenting the active schedule. */
+  goLiveRequest?: number;
 }
 
 type Editor =
@@ -45,6 +47,7 @@ export function TeachMode({
   commentaries,
   pendingTeachImport,
   onTeachImportConsumed,
+  goLiveRequest = 0,
 }: TeachModeProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedSlideId, setSelectedSlideId] = useState<string | null>(null);
@@ -73,6 +76,13 @@ export function TeachMode({
   }
 
   const active = schedules.find((schedule) => schedule.id === activeId) ?? schedules[0] ?? null;
+
+  const handledGoLiveRef = useRef(0);
+  useEffect(() => {
+    if (!goLiveRequest || handledGoLiveRef.current === goLiveRequest || !schedulesLoaded) return;
+    handledGoLiveRef.current = goLiveRequest;
+    if (active && active.slides.length > 0) setPresenting(true);
+  }, [goLiveRequest, schedulesLoaded, active]);
 
   useEffect(() => {
     if (active && active.id !== activeId) setActiveId(active.id);

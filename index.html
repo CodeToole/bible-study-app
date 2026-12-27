@@ -6,11 +6,12 @@
     <meta name="description" content="Bible Study App — KJV study with notes and highlights, plus a teacher presentation mode." />
     <title>Bible Study App</title>
     <script>
-      // Apply the saved theme (or the system preference) before the app paints, to avoid a flash.
+      // Apply the saved theme (dark on first visit) before the app paints, to avoid a flash.
       (function () {
         var pref = null;
         try { pref = localStorage.getItem('bible-study-theme'); } catch (e) {}
-        var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        // First visit (no saved choice) uses dark; 'system' follows the device setting.
+        var dark = pref === 'light' ? false : pref === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : true;
         var theme = dark ? 'dark' : 'light';
         document.documentElement.dataset.theme = theme;
         document.documentElement.style.colorScheme = theme;

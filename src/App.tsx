@@ -3,7 +3,9 @@ import { Banner } from './components/Banner';
 import { Header, type AppMode } from './components/Header';
 import { SignInScreen } from './components/SignInScreen';
 import { TEACHER_INVITE_CODE } from './config/firebase';
-import { StudyMode } from './features/study/StudyMode';
+import { StudyMode, type StudyOpenRequest } from './features/study/StudyMode';
+import { DashboardHome, type ReaderTarget } from './features/home/DashboardHome';
+import { readLastRead, type LastRead } from './services/lastRead';
 import { TeachMode } from './features/teach/TeachMode';
 import { TeacherGate } from './features/teach/TeacherGate';
 import { useAuth } from './hooks/AuthContext';
@@ -49,7 +51,7 @@ export default function App() {
     onUseSystemTheme: () => theme.setPreference('system'),
   };
   const bible = useBible();
-  const [mode, setMode] = useState<AppMode>('study');
+  const [mode, setMode] = useState<AppMode>('home');
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -59,6 +61,30 @@ export default function App() {
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [commentaries, setCommentaries] = useState<Commentary[]>([]);
   const [pendingTeachImport, setPendingTeachImport] = useState<TeachImportRequest | null>(null);
+  const [studyRequest, setStudyRequest] = useState<StudyOpenRequest | null>(null);
+  const [lastRead, setLastRead] = useState<LastRead | null>(() => readLastRead());
+  const [goLiveRequest, setGoLiveRequest] = useState(0);
+
+  // Refresh the saved reading position whenever the user comes back to Home.
+  useEffect(() => {
+    if (mode === 'home') setLastRead(readLastRead());
+  }, [mode]);
+
+  function openStudy(target: ReaderTarget | null, workspace: 'reader' | 'commentary') {
+    if (target) {
+      setStudyRequest({
+        token: Date.now(),
+        bookNumber: target.bookNumber,
+        chapter: target.chapter,
+        startVerse: target.startVerse,
+        endVerse: target.endVerse,
+        workspace,
+      });
+    } else if (workspace === 'commentary') {
+      setStudyRequest({ token: Date.now(), bookNumber: 1, chapter: 1, workspace });
+    }
+    setMode('study');
+  }
 
   useEffect(() => {
     if (!user) {
@@ -173,8 +199,27 @@ export default function App() {
     <div className="app-shell">
       <Header mode={mode} onModeChange={setMode} {...headerTheme} />
       {firestoreError ? <Banner message={firestoreError} onDismiss={() => setFirestoreError(null)} /> : null}
-      {mode === 'study' ? (
+      {mode === 'home' ? (
+        <DashboardHome
+          bible={bibleData}
+          displayName={user.displayName}
+          highlights={highlights}
+          schedules={schedules}
+          teacherUnlocked={teacherUnlocked}
+          lastRead={lastRead}
+          onOpenReader={(target) => openStudy(target, 'reader')}
+          onOpenCommentary={() => openStudy(null, 'commentary')}
+          onOpenTeach={() => setMode('teach')}
+          onGoLive={() => {
+            setGoLiveRequest((value) => value + 1);
+            setMode('teach');
+          }}
+        />
+      ) : null}
+      <div className="mode-pane" hidden={mode !== 'study'}>
         <StudyMode
+          openRequest={studyRequest}
+          onOpenRequestConsumed={() => setStudyRequest(null)}
           bible={bibleData}
           highlights={highlights}
           notes={notes}
@@ -238,7 +283,8 @@ export default function App() {
             setMode('teach');
           }}
         />
-      ) : teacherUnlocked ? (
+      </div>
+      {mode !== 'teach' ? null : teacherUnlocked ? (
         <TeachMode
           bible={bibleData}
           schedules={schedules}
@@ -264,6 +310,7 @@ export default function App() {
           onSaveSlides={async (scheduleId, slides: Slide[]) => {
             await run(() => saveScheduleSlides(uid, scheduleId, slides));
           }}
+          goLiveRequest={goLiveRequest}
         />
       ) : (
         <TeacherGate onUnlock={unlockTeacher} />

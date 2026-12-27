@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Search, StickyNote, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Highlighter, Presentation, Search, StickyNote, X } from 'lucide-react';
 import { BookNavigator } from './BookNavigator';
 import { StudyNotesCommentary } from './StudyNotesCommentary';
 import { VerseText } from '../../components/VerseText';
-import { adjacentChapter, getBook, getChapter, searchBible } from '../../services/bibleService';
+import { adjacentChapter, getBook, getChapter, plainVerseText, searchBible } from '../../services/bibleService';
+import { readLastRead, writeLastRead } from '../../services/lastRead';
 import { formatReference } from '../../services/reference';
 import type { BibleData } from '../../types/bible';
 import type { Commentary } from '../../types/commentary';
@@ -40,6 +41,18 @@ interface StudyModeProps {
   onSaveCommentary: (draft: { id?: string; title: string; content: string; parsedReferences: string[] }) => Promise<string>;
   onDeleteCommentary: (commentaryId: string) => Promise<void>;
   onSendCommentaryToTeach: (note: { title: string; commentary: string; passages: ParsedScriptureRef[] }) => void;
+  /** A chapter (and optional verse range) to open, requested from the Home dashboard. */
+  openRequest?: StudyOpenRequest | null;
+  onOpenRequestConsumed?: () => void;
+}
+
+export interface StudyOpenRequest {
+  token: number;
+  bookNumber: number;
+  chapter: number;
+  startVerse?: number;
+  endVerse?: number;
+  workspace: 'reader' | 'commentary';
 }
 
 export function StudyMode({
@@ -56,9 +69,13 @@ export function StudyMode({
   onSaveCommentary,
   onDeleteCommentary,
   onSendCommentaryToTeach,
+  openRequest,
+  onOpenRequestConsumed,
 }: StudyModeProps) {
-  const [bookNumber, setBookNumber] = useState(1);
-  const [chapterNumber, setChapterNumber] = useState(1);
+  // Start where the reader left off on this device (Genesis 1 when nothing is saved yet).
+  const [initialLocation] = useState(() => readLastRead());
+  const [bookNumber, setBookNumber] = useState(initialLocation?.bookNumber ?? 1);
+  const [chapterNumber, setChapterNumber] = useState(initialLocation?.chapter ?? 1);
   const [query, setQuery] = useState('');
   const [notesOpen, setNotesOpen] = useState(false);
   const [notesScope, setNotesScope] = useState<'chapter' | 'all'>('chapter');
@@ -68,6 +85,8 @@ export function StudyMode({
   const [workspace, setWorkspace] = useState<'reader' | 'commentary'>('reader');
   const pendingReaderRef = useRef<{ startVerse: number; endVerse: number } | null>(null);
   const [readerJump, setReaderJump] = useState(0);
+  const [actionHint, setActionHint] = useState<string | null>(null);
+  const locationReadyRef = useRef(false);
 
   const book = getBook(bible, bookNumber) ?? bible.books[0];
   const chapter = getChapter(bible, book.bookNumber, chapterNumber) ?? book.chapters[0];
@@ -165,6 +184,37 @@ export function StudyMode({
     }
   }, [bookNumber, chapterNumber, workspace, readerJump, selection]);
 
+  // Remember the chapter being read so the Home dashboard can offer "Continue Reading".
+  useEffect(() => {
+    if (!locationReadyRef.current) {
+      locationReadyRef.current = true;
+      return;
+    }
+    writeLastRead({ bookNumber: book.bookNumber, chapter: chapter.chapter });
+  }, [book.bookNumber, chapter.chapter]);
+
+  useEffect(() => {
+    if (!openRequest) return;
+    setWorkspace(openRequest.workspace);
+    if (openRequest.workspace === 'reader') {
+      if (openRequest.startVerse) {
+        pendingReaderRef.current = {
+          startVerse: openRequest.startVerse,
+          endVerse: openRequest.endVerse ?? openRequest.startVerse,
+        };
+      }
+      goTo(openRequest.bookNumber, openRequest.chapter);
+      setReaderJump((value) => value + 1);
+    }
+    onOpenRequestConsumed?.();
+    // openRequest is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
+
+  useEffect(() => {
+    if (selected) setActionHint(null);
+  }, [selected]);
+
   function openInReader(passage: ParsedScriptureRef) {
     pendingReaderRef.current = { startVerse: passage.startVerse, endVerse: passage.endVerse };
     setWorkspace('reader');
@@ -205,12 +255,42 @@ export function StudyMode({
           <input
             type="search"
             value={query}
-            placeholder="Search the KJV"
+            placeholder="Search books or verses"
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
+        <BookList
+          bible={bible}
+          bookNumber={book.bookNumber}
+          chapterNumber={chapter.chapter}
+          filter={query}
+          onSelect={goTo}
+        />
+        <section className="sidebar-chapters" aria-label={`${book.name} chapters`}>
+          <h2>
+            Chapters <span>· {book.name}</span>
+          </h2>
+          <div className="sidebar-chapter-grid">
+            {book.chapters.map((item) => {
+              const current = item.chapter === chapter.chapter;
+              return (
+                <button
+                  key={item.chapter}
+                  type="button"
+                  className={current ? 'sidebar-chapter current' : 'sidebar-chapter'}
+                  aria-current={current ? 'true' : undefined}
+                  aria-label={`${book.name} ${item.chapter}`}
+                  onClick={() => goTo(book.bookNumber, item.chapter)}
+                >
+                  {item.chapter}
+                </button>
+              );
+            })}
+          </div>
+        </section>
         {query.trim().length >= 2 ? (
           <div className="search-results">
+            <h2 className="sidebar-heading">Verses</h2>
             <p className="muted">{hits.length === 0 ? 'No verses matched.' : `${hits.length} result${hits.length === 1 ? '' : 's'}`}</p>
             <ul>
               {hits.map((hit) => (
@@ -234,14 +314,7 @@ export function StudyMode({
               ))}
             </ul>
           </div>
-        ) : (
-          <BookList
-            bible={bible}
-            bookNumber={book.bookNumber}
-            chapterNumber={chapter.chapter}
-            onSelect={goTo}
-          />
-        )}
+        ) : null}
       </aside>
 
       <section className="reader" aria-label="Bible text">
@@ -286,15 +359,73 @@ export function StudyMode({
               </button>
             </div>
           </div>
-          <div className="reader-actions">
-            <button type="button" className="ghost" onClick={() => setNotesOpen((open) => !open)}>
+          <div className="reader-actions" role="toolbar" aria-label="Reader actions">
+            <button
+              type="button"
+              className="ghost reader-action"
+              onClick={() => {
+                if (!selected) {
+                  setActionHint('Select a verse first, then choose a highlight color below.');
+                  return;
+                }
+                document.querySelector('.selection-toolbar')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+              }}
+              title="Highlight the selected verses"
+            >
+              <Highlighter size={16} aria-hidden="true" />
+              Highlight
+            </button>
+            <button
+              type="button"
+              className="ghost reader-action"
+              onClick={() => {
+                if (!selected) {
+                  setActionHint('Select a verse first to add a note.');
+                  return;
+                }
+                setNoteEditor({ selection: selected, text: '' });
+              }}
+              title="Add a note to the selected verses"
+            >
+              <StickyNote size={16} aria-hidden="true" />
+              Add Note
+            </button>
+            <button
+              type="button"
+              className={notesOpen ? 'ghost reader-action active' : 'ghost reader-action'}
+              aria-pressed={notesOpen}
+              onClick={() => setNotesOpen((open) => !open)}
+              title={notesOpen ? 'Hide the notes panel' : 'Show the notes panel'}
+            >
               <StickyNote size={16} aria-hidden="true" />
               Notes
             </button>
+            {canSendToSchedule ? (
+              <button
+                type="button"
+                className="ghost reader-action"
+                onClick={() => {
+                  if (!selected) {
+                    setActionHint('Select a verse first to send it to Teach Mode.');
+                    return;
+                  }
+                  onSendToSchedule(selected);
+                }}
+                title="Send the selected verses to a Teach Mode schedule"
+              >
+                <Presentation size={16} aria-hidden="true" />
+                Send to Teach Mode
+              </button>
+            ) : null}
           </div>
         </div>
 
-        <p className="hint">Click a verse, drag across verses, or Shift+click to select a range.</p>
+        <h2 className="reader-title">
+          {book.name} {chapter.chapter}
+        </h2>
+        <p className="hint" role={actionHint ? 'status' : undefined}>
+          {actionHint ?? 'Click a verse, drag across verses, or Shift+click to select a range.'}
+        </p>
 
         <ol className={selection.dragging ? 'verses dragging' : 'verses'}>
           {chapter.verses.map((verse) => {
@@ -329,7 +460,7 @@ export function StudyMode({
                 >
                   <span className="verse-number">{verse.verse}</span>
                   <span className="verse-text">
-                    <VerseText text={verse.text} />
+                    {verse.verse === 1 ? <DropCapText text={verse.text} /> : <VerseText text={verse.text} />}
                   </span>
                 </div>
               </li>
@@ -501,21 +632,54 @@ export function StudyMode({
   );
 }
 
+/** Verse 1 with a gold drop cap on its first letter. The letter stays in normal text flow for selection. */
+function DropCapText({ text }: { text: string }) {
+  const plain = plainVerseText(text);
+  const match = plain.match(/^([^A-Za-z]*)([A-Za-z])/);
+  if (!match) return <>{plain}</>;
+  const lead = match[1];
+  const letter = match[2];
+  const rest = plain.slice(lead.length + letter.length);
+  return (
+    <>
+      {lead}
+      <span className="drop-cap">{letter}</span>
+      {rest}
+    </>
+  );
+}
+
 function BookList({
   bible,
   bookNumber,
   chapterNumber,
+  filter,
   onSelect,
 }: {
   bible: BibleData;
   bookNumber: number;
   chapterNumber: number;
+  filter: string;
   onSelect: (bookNumber: number, chapter: number) => void;
 }) {
+  const needle = filter.trim().toLowerCase();
+  const matches = (book: BibleData['books'][number]) => !needle || book.name.toLowerCase().includes(needle);
   const groups: { label: string; books: BibleData['books'] }[] = [
-    { label: 'Old Testament', books: bible.books.filter((book) => book.testament === 'OT') },
-    { label: 'New Testament', books: bible.books.filter((book) => book.testament === 'NT') },
-  ];
+    { label: 'Old Testament', books: bible.books.filter((book) => book.testament === 'OT' && matches(book)) },
+    { label: 'New Testament', books: bible.books.filter((book) => book.testament === 'NT' && matches(book)) },
+  ].filter((group) => group.books.length > 0);
+  const activeRef = useRef<HTMLButtonElement>(null);
+
+  // Keep the active book visible inside the scrollable sidebar list.
+  useEffect(() => {
+    const button = activeRef.current;
+    const list = button?.closest('.book-list');
+    if (!button || !(list instanceof HTMLElement)) return;
+    const top = button.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+    if (top < list.scrollTop || top + button.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = Math.max(0, top - list.clientHeight / 2 + button.offsetHeight / 2);
+    }
+  }, [bookNumber, filter]);
 
   return (
     <div className="book-list">
@@ -527,10 +691,15 @@ function BookList({
               <li key={book.bookNumber}>
                 <button
                   type="button"
+                  ref={book.bookNumber === bookNumber ? activeRef : undefined}
                   className={book.bookNumber === bookNumber ? 'book active' : 'book'}
                   onClick={() => onSelect(book.bookNumber, book.bookNumber === bookNumber ? chapterNumber : 1)}
+                  aria-current={book.bookNumber === bookNumber ? 'true' : undefined}
                 >
-                  {book.name}
+                  <span className="book-index" aria-hidden="true">
+                    {book.bookNumber}
+                  </span>
+                  <span>{book.name}</span>
                 </button>
               </li>
             ))}
