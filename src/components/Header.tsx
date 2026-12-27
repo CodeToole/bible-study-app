@@ -1,4 +1,4 @@
-import { BookOpen, Home, LogOut, Presentation } from 'lucide-react';
+import { BookOpen, Home, LogIn, LogOut, Presentation } from 'lucide-react';
 import { useAuth } from '../hooks/AuthContext';
 import type { ResolvedTheme, ThemePreference } from '../hooks/useTheme';
 import { OpenBookLogo } from './OpenBookLogo';
@@ -13,9 +13,11 @@ interface HeaderProps {
   resolvedTheme: ResolvedTheme;
   onToggleTheme: () => void;
   onUseSystemTheme: () => void;
+  /** Opens the sign-in prompt for guests. */
+  onSignIn?: () => void;
 }
 
-export function Header({ mode, onModeChange, themePreference, resolvedTheme, onToggleTheme, onUseSystemTheme }: HeaderProps) {
+export function Header({ mode, onModeChange, themePreference, resolvedTheme, onToggleTheme, onUseSystemTheme, onSignIn }: HeaderProps) {
   const { user, signOut } = useAuth();
   const name = user?.displayName || user?.email || 'Signed in';
 
@@ -60,6 +62,14 @@ export function Header({ mode, onModeChange, themePreference, resolvedTheme, onT
         onToggle={onToggleTheme}
         onUseSystem={onUseSystemTheme}
       />
+      {!user ? (
+        <div className="user-chip guest-chip">
+          <button type="button" className="guest-signin" onClick={onSignIn}>
+            <LogIn size={16} aria-hidden="true" />
+            Sign in
+          </button>
+        </div>
+      ) : (
       <div className="user-chip">
         {user?.photoURL ? (
           <img src={user.photoURL} alt="" className="avatar" referrerPolicy="no-referrer" />
@@ -74,6 +84,7 @@ export function Header({ mode, onModeChange, themePreference, resolvedTheme, onT
           Sign out
         </button>
       </div>
+      )}
     </header>
   );
 }

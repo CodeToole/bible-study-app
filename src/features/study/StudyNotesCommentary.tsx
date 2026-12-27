@@ -13,6 +13,9 @@ interface StudyNotesCommentaryProps {
   onDelete: (commentaryId: string) => Promise<void>;
   onOpenInReader: (passage: ParsedScriptureRef) => void;
   onSendToTeach: (note: { title: string; commentary: string; passages: ParsedScriptureRef[] }) => void;
+  /** Guest (signed out): composing, parsing, copy/share/PDF/Podium stay local; saving and Teach Mode ask for sign-in. */
+  guest?: boolean;
+  onRequireSignIn?: (reason: 'commentary' | 'saved-notes') => void;
 }
 
 function escapeHtml(value: string): string {
@@ -110,6 +113,8 @@ export function StudyNotesCommentary({
   onDelete,
   onOpenInReader,
   onSendToTeach,
+  guest = false,
+  onRequireSignIn,
 }: StudyNotesCommentaryProps) {
   const [tab, setTab] = useState<'compose' | 'saved'>('compose');
   const [title, setTitle] = useState('');
@@ -149,6 +154,10 @@ export function StudyNotesCommentary({
   }
 
   async function save() {
+    if (guest) {
+      onRequireSignIn?.('commentary');
+      return;
+    }
     setBusy(true);
     try {
       const refs = (hasParsed ? parsed : parseScriptures(content, bible)).map((item) => item.referenceLabel);
@@ -232,7 +241,19 @@ export function StudyNotesCommentary({
           <button type="button" role="tab" aria-selected={tab === 'compose'} className={tab === 'compose' ? 'tab active' : 'tab'} onClick={() => setTab('compose')}>
             Compose & Parse
           </button>
-          <button type="button" role="tab" aria-selected={tab === 'saved'} className={tab === 'saved' ? 'tab active' : 'tab'} onClick={() => setTab('saved')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'saved'}
+            className={tab === 'saved' ? 'tab active' : 'tab'}
+            onClick={() => {
+              if (guest) {
+                onRequireSignIn?.('saved-notes');
+                return;
+              }
+              setTab('saved');
+            }}
+          >
             Saved Notes ({commentaries.length})
           </button>
         </div>

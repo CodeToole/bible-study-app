@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Banner } from './components/Banner';
 import { Header, type AppMode } from './components/Header';
-import { SignInScreen } from './components/SignInScreen';
+import { SignInModal, type SignInReason } from './components/SignInModal';
 import { TEACHER_INVITE_CODE } from './config/firebase';
 import { StudyMode, type StudyOpenRequest } from './features/study/StudyMode';
 import { DashboardHome, type ReaderTarget } from './features/home/DashboardHome';
@@ -51,7 +51,12 @@ export default function App() {
     onUseSystemTheme: () => theme.setPreference('system'),
   };
   const bible = useBible();
-  const [mode, setMode] = useState<AppMode>('home');
+  // null until the first navigation: guests land in Study Mode, signed-in users on the Home dashboard.
+  const [chosenMode, setChosenMode] = useState<AppMode | null>(null);
+  const [signInPrompt, setSignInPrompt] = useState<SignInReason | null>(null);
+  const [guestBannerDismissed, setGuestBannerDismissed] = useState(false);
+  const teachAfterSignInRef = useRef(false);
+  const wasSignedInRef = useRef(false);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -66,16 +71,6 @@ export default function App() {
   const [goLiveRequest, setGoLiveRequest] = useState(0);
   const [fullConsoleRequest, setFullConsoleRequest] = useState(0);
 
-  // Refresh the saved reading position whenever the user comes back to Home.
-  useEffect(() => {
-    if (mode === 'home') setLastRead(readLastRead());
-  }, [mode]);
-
-  // A Full Console request only applies to the Teach Mode visit that triggered it.
-  useEffect(() => {
-    if (mode !== 'teach') setFullConsoleRequest(0);
-  }, [mode]);
-
   function openStudy(target: ReaderTarget | null, workspace: 'reader' | 'commentary') {
     if (target) {
       setStudyRequest({
@@ -89,7 +84,7 @@ export default function App() {
     } else if (workspace === 'commentary') {
       setStudyRequest({ token: Date.now(), bookNumber: 1, chapter: 1, workspace });
     }
-    setMode('study');
+    setChosenMode('study');
   }
 
   useEffect(() => {
@@ -105,7 +100,7 @@ export default function App() {
       return;
     }
 
-    const uid = user.uid;
+    const uid = user?.uid ?? '';
     const onError = (error: unknown) => setFirestoreError(describeFirestoreError(error));
     const unsubHighlights = subscribeHighlights(uid, setHighlights, onError);
     const unsubNotes = subscribeNotes(uid, setNotes, onError);
@@ -147,6 +142,53 @@ export default function App() {
     };
   }, [user]);
 
+  const isGuest = !user;
+  const mode: AppMode = chosenMode ?? (user ? 'home' : 'study');
+
+  // Refresh the saved reading position whenever the user comes back to Home.
+  useEffect(() => {
+    if (mode === 'home') setLastRead(readLastRead());
+  }, [mode]);
+
+  // A Full Console request only applies to the Teach Mode visit that triggered it.
+  useEffect(() => {
+    if (mode !== 'teach') setFullConsoleRequest(0);
+  }, [mode]);
+
+
+  function requireSignIn(reason: SignInReason) {
+    teachAfterSignInRef.current = reason === 'teach';
+    setSignInPrompt(reason);
+  }
+
+  function changeMode(next: AppMode) {
+    if (next === 'teach' && !user) {
+      requireSignIn('teach');
+      return;
+    }
+    setChosenMode(next);
+  }
+
+  // After a guest signs in, close the prompt and continue into Teach Mode if that is what they asked for.
+  // After signing out of Teach Mode, return to Study Mode.
+  useEffect(() => {
+    if (loading) return;
+    if (user) {
+      wasSignedInRef.current = true;
+      setSignInPrompt(null);
+      if (teachAfterSignInRef.current) {
+        teachAfterSignInRef.current = false;
+        setChosenMode('teach');
+      }
+      return;
+    }
+    if (wasSignedInRef.current) {
+      wasSignedInRef.current = false;
+      teachAfterSignInRef.current = false;
+      setChosenMode((current) => (current === 'teach' ? 'study' : current));
+    }
+  }, [user, loading]);
+
   async function unlockTeacher(code: string): Promise<string | null> {
     if (!user) return 'Sign in first.';
     if (code.trim() !== TEACHER_INVITE_CODE) return 'That invite code is not correct.';
@@ -174,14 +216,10 @@ export default function App() {
     return <main className="centered">Loading…</main>;
   }
 
-  if (!user) {
-    return <SignInScreen theme={theme} />;
-  }
-
   if (bible.loading) {
     return (
       <div className="app-shell">
-        <Header mode={mode} onModeChange={setMode} {...headerTheme} />
+        <Header mode={mode} onModeChange={changeMode} onSignIn={() => requireSignIn('general')} {...headerTheme} />
         <main className="centered">Loading the King James Version…</main>
       </div>
     );
@@ -190,7 +228,7 @@ export default function App() {
   if (bible.error || !bible.data) {
     return (
       <div className="app-shell">
-        <Header mode={mode} onModeChange={setMode} {...headerTheme} />
+        <Header mode={mode} onModeChange={changeMode} onSignIn={() => requireSignIn('general')} {...headerTheme} />
         <main className="centered">
           <Banner message={bible.error ?? 'Could not load the KJV text.'} />
         </main>
@@ -199,40 +237,72 @@ export default function App() {
   }
 
   const bibleData = bible.data;
-  const uid = user.uid;
+  const uid = user?.uid ?? '';
 
   return (
     <div className="app-shell">
-      <Header mode={mode} onModeChange={setMode} {...headerTheme} />
+      <Header mode={mode} onModeChange={changeMode} onSignIn={() => requireSignIn('general')} {...headerTheme} />
       {firestoreError ? <Banner message={firestoreError} onDismiss={() => setFirestoreError(null)} /> : null}
+      {isGuest && !guestBannerDismissed && mode !== 'teach' ? (
+        <div className="guest-banner" role="note">
+          <p>
+            <strong>Reading as a guest.</strong> Sign in to save notes &amp; highlights. Everything else — reading, search,
+            selecting verses, listening, and Study Notes &amp; Commentary — works without an account.
+          </p>
+          <div className="guest-banner-actions">
+            <button type="button" className="guest-banner-signin" onClick={() => requireSignIn('general')}>
+              Sign in to save notes &amp; highlights
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setGuestBannerDismissed(true)}
+              aria-label="Dismiss sign-in reminder"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
       {mode === 'home' ? (
         <DashboardHome
           bible={bibleData}
-          displayName={user.displayName}
+          displayName={user?.displayName ?? null}
+          guest={isGuest}
           highlights={highlights}
           schedules={schedules}
           teacherUnlocked={teacherUnlocked}
           lastRead={lastRead}
           onOpenReader={(target) => openStudy(target, 'reader')}
           onOpenCommentary={() => openStudy(null, 'commentary')}
-          onOpenTeach={() => setMode('teach')}
+          onOpenTeach={() => changeMode('teach')}
           onGoLive={() => {
+            if (!user) {
+              requireSignIn('teach');
+              return;
+            }
             setGoLiveRequest((value) => value + 1);
             setFullConsoleRequest((value) => value + 1);
-            setMode('teach');
+            setChosenMode('teach');
           }}
         />
       ) : null}
       <div className="mode-pane" hidden={mode !== 'study'}>
         <StudyMode
           active={mode === 'study'}
+          guest={isGuest}
+          onRequireSignIn={(reason) => requireSignIn(reason)}
           openRequest={studyRequest}
           onOpenRequestConsumed={() => setStudyRequest(null)}
           bible={bibleData}
           highlights={highlights}
           notes={notes}
-          canSendToSchedule={teacherUnlocked}
+          canSendToSchedule={teacherUnlocked || isGuest}
           onHighlight={async (selection, color: HighlightColor) => {
+            if (!user) {
+              requireSignIn('highlight');
+              return;
+            }
             await run(async () => {
               const overlapping = highlights.filter((item) => rangesOverlap(item, selection));
               for (const item of overlapping) {
@@ -242,6 +312,10 @@ export default function App() {
             });
           }}
           onClearHighlight={async (selection) => {
+            if (!user) {
+              requireSignIn('highlight');
+              return;
+            }
             await run(async () => {
               const overlapping = highlights.filter((item) => rangesOverlap(item, selection));
               for (const item of overlapping) {
@@ -250,21 +324,34 @@ export default function App() {
             });
           }}
           onSaveNote={async (selection, text, noteId) => {
+            if (!user) {
+              requireSignIn('note');
+              return;
+            }
             await run(async () => {
               if (noteId) await updateNote(uid, noteId, text);
               else await saveNote(uid, selection, text);
             });
           }}
           onDeleteNote={async (noteId) => {
+            if (!user) return;
             await run(() => deleteNote(uid, noteId));
           }}
           onSendToSchedule={(selection) => {
+            if (!user) {
+              requireSignIn('teach');
+              return;
+            }
             setPendingSelection(selection);
             setFullConsoleRequest((value) => value + 1);
-            setMode('teach');
+            setChosenMode('teach');
           }}
           commentaries={commentaries}
           onSaveCommentary={async (draft) => {
+            if (!user) {
+              requireSignIn('commentary');
+              throw new Error('Sign in to save study notes.');
+            }
             let id = '';
             await run(async () => {
               id = await saveCommentary(uid, draft);
@@ -272,9 +359,14 @@ export default function App() {
             return id;
           }}
           onDeleteCommentary={async (commentaryId) => {
+            if (!user) return;
             await run(() => deleteCommentary(uid, commentaryId));
           }}
           onSendCommentaryToTeach={(note: { title: string; commentary: string; passages: ParsedScriptureRef[] }) => {
+            if (!user) {
+              requireSignIn('teach');
+              return;
+            }
             setPendingTeachImport({
               token: crypto.randomUUID(),
               title: note.title,
@@ -290,11 +382,11 @@ export default function App() {
               })),
             });
             setFullConsoleRequest((value) => value + 1);
-            setMode('teach');
+            setChosenMode('teach');
           }}
         />
       </div>
-      {mode !== 'teach' ? null : teacherUnlocked ? (
+      {mode !== 'teach' || isGuest ? null : teacherUnlocked ? (
         <TeachMode
           bible={bibleData}
           schedules={schedules}
@@ -326,6 +418,15 @@ export default function App() {
       ) : (
         <TeacherGate onUnlock={unlockTeacher} />
       )}
+      {isGuest && signInPrompt ? (
+        <SignInModal
+          reason={signInPrompt}
+          onClose={() => {
+            teachAfterSignInRef.current = false;
+            setSignInPrompt(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

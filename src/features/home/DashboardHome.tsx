@@ -21,6 +21,8 @@ interface DashboardHomeProps {
   schedules: Schedule[];
   teacherUnlocked: boolean;
   lastRead: LastRead | null;
+  /** True when nobody is signed in; saved highlights and schedules live in the account. */
+  guest?: boolean;
   onOpenReader: (target: ReaderTarget) => void;
   onOpenCommentary: () => void;
   onOpenTeach: () => void;
@@ -46,6 +48,7 @@ export function DashboardHome({
   schedules,
   teacherUnlocked,
   lastRead,
+  guest = false,
   onOpenReader,
   onOpenCommentary,
   onOpenTeach,
@@ -94,9 +97,13 @@ export function DashboardHome({
       <section className="dashboard-hero">
         <div>
           <p className="eyebrow gold-eyebrow">Home</p>
-          <h1 className="dashboard-greeting">Welcome back{firstName ? `, ${firstName}` : ''}</h1>
+          <h1 className="dashboard-greeting">{guest ? 'Welcome' : 'Welcome back'}{firstName ? `, ${firstName}` : ''}</h1>
           <div className="gold-divider" aria-hidden="true" />
-          <p className="dashboard-subtitle">Pick up your reading, revisit your highlights, or prepare to teach.</p>
+          <p className="dashboard-subtitle">
+            {guest
+              ? 'Read and listen to the King James Bible freely. Sign in to save notes and highlights.'
+              : 'Pick up your reading, revisit your highlights, or prepare to teach.'}
+          </p>
         </div>
         <div className="dashboard-quick" role="group" aria-label="Quick actions">
           <button
@@ -151,11 +158,13 @@ export function DashboardHome({
               <div>
                 <h2>My Highlights</h2>
                 <p className="muted small">
-                  {highlights.length} saved highlight{highlights.length === 1 ? '' : 's'}
+                  {guest ? 'Saved to your account' : <>{highlights.length} saved highlight{highlights.length === 1 ? '' : 's'}</>}
                 </p>
               </div>
             </header>
-            {recentHighlights.length === 0 ? (
+            {guest ? (
+              <p className="dash-empty">Sign in to save highlights and see them here. Reading, selecting verses, and listening work without an account.</p>
+            ) : recentHighlights.length === 0 ? (
               <p className="dash-empty">No highlights yet. Select verses in the Reader and choose a color to highlight them.</p>
             ) : (
               <ul className="dash-highlights">
@@ -193,7 +202,9 @@ export function DashboardHome({
               <div>
                 <h2>Teacher Schedule</h2>
                 <p className="muted small">
-                  {teacherUnlocked
+                  {guest
+                    ? 'Sign in required'
+                    : teacherUnlocked
                     ? `${schedules.length} saved schedule${schedules.length === 1 ? '' : 's'}`
                     : 'Teach Mode is locked'}
                 </p>
@@ -210,6 +221,8 @@ export function DashboardHome({
               ) : (
                 <p className="dash-empty">No schedules yet. Open Teach Mode to build your first schedule.</p>
               )
+            ) : guest ? (
+              <p className="dash-empty">Sign in to open Teach Mode and build presentation schedules.</p>
             ) : (
               <p className="dash-empty">Open Teach Mode and enter the teacher invite code to build presentation schedules.</p>
             )}

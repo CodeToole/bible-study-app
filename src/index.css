@@ -1764,3 +1764,70 @@ h1, h2, h3, .brand, .book-label, .reader-title, .dash-reference, .votd-text, .vo
 @media (max-width: 640px) {
   .speech-status { flex-basis: 100%; }
 }
+
+/* Optional sign-in: guest header button, reminder banner, and contextual sign-in prompt */
+.guest-signin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-soft);
+  background: var(--header-active-bg);
+  color: var(--header-active-ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+.guest-signin:hover { background: var(--gold-bright); }
+.guest-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 18px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--ink);
+  border: 1px solid var(--gold-line);
+}
+.guest-banner p { margin: 0; }
+.guest-banner strong { color: var(--gold); }
+.guest-banner-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.guest-banner-signin {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-soft);
+  background: transparent;
+  color: var(--gold);
+  font-weight: 700;
+  cursor: pointer;
+}
+.guest-banner-signin:hover { background: rgba(226, 185, 91, 0.14); }
+.signin-backdrop { z-index: 60; }
+.signin-modal {
+  position: relative;
+  width: min(440px, 100%);
+  text-align: center;
+  justify-items: center;
+  padding: 28px 24px 22px;
+  background: linear-gradient(180deg, #0f1a30 0%, #0b1428 100%);
+  color: #ece6d8;
+  border: 1px solid rgba(226, 185, 91, 0.45);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 40px rgba(226, 185, 91, 0.12);
+}
+:root[data-theme="light"] .signin-modal {
+  background: linear-gradient(180deg, #fffdf7 0%, #f7f0df 100%);
+  color: #14203a;
+}
+.signin-modal-close { position: absolute; top: 10px; right: 10px; padding: 6px; }
+.signin-modal .ghost { color: inherit; border-color: rgba(226, 185, 91, 0.4); background: transparent; }
+.signin-modal-emblem { display: grid; place-items: center; }
+.signin-modal-title { margin: 4px 0 0; color: #f3d37a; font-size: 1.5rem; }
+:root[data-theme="light"] .signin-modal-title { color: #8a6716; }
+.signin-modal-body { margin: 0; max-width: 36ch; }
+.signin-modal .muted { color: #c3c8d6; }
+:root[data-theme="light"] .signin-modal .muted { color: #4d5366; }
+.signin-modal .google-button.welcome-google { width: min(300px, 100%); }
+.signin-modal-dismiss { font-size: 0.92rem; }

@@ -48,6 +48,9 @@ interface StudyModeProps {
   onOpenRequestConsumed?: () => void;
   /** False while another app mode (Home or Teach) is showing; the reader stays mounted but hidden. */
   active?: boolean;
+  /** Guest (signed out): reading, selecting, search, and listening stay open; saving asks for sign-in. */
+  guest?: boolean;
+  onRequireSignIn?: (reason: 'highlight' | 'note' | 'commentary' | 'saved-notes') => void;
 }
 
 export interface StudyOpenRequest {
@@ -76,6 +79,8 @@ export function StudyMode({
   openRequest,
   onOpenRequestConsumed,
   active = true,
+  guest = false,
+  onRequireSignIn,
 }: StudyModeProps) {
   // Start where the reader left off on this device (Genesis 1 when nothing is saved yet).
   const [initialLocation] = useState(() => readLastRead());
@@ -154,6 +159,10 @@ export function StudyMode({
 
   async function applyHighlight(color: HighlightColor) {
     if (!selected) return;
+    if (guest) {
+      onRequireSignIn?.('highlight');
+      return;
+    }
     setBusy(true);
     try {
       await onHighlight(selected, color);
@@ -164,6 +173,10 @@ export function StudyMode({
 
   async function clearHighlight() {
     if (!selected) return;
+    if (guest) {
+      onRequireSignIn?.('highlight');
+      return;
+    }
     setBusy(true);
     try {
       await onClearHighlight(selected);
@@ -174,6 +187,10 @@ export function StudyMode({
 
   async function submitNote() {
     if (!noteEditor || noteEditor.text.trim().length === 0) return;
+    if (guest) {
+      onRequireSignIn?.('note');
+      return;
+    }
     setBusy(true);
     try {
       await onSaveNote(noteEditor.selection, noteEditor.text.trim(), noteEditor.id);
@@ -670,7 +687,9 @@ export function StudyMode({
               All notes
             </button>
           </div>
-          {visibleNotes.length === 0 ? <p className="muted">No notes yet.</p> : null}
+          {visibleNotes.length === 0 ? (
+            <p className="muted">{guest ? 'Sign in to save notes and see them here.' : 'No notes yet.'}</p>
+          ) : null}
           <ul className="note-list">
             {visibleNotes.map((note) => (
               <li key={note.id}>
@@ -761,6 +780,8 @@ export function StudyMode({
           onDelete={onDeleteCommentary}
           onOpenInReader={openInReader}
           onSendToTeach={onSendCommentaryToTeach}
+          guest={guest}
+          onRequireSignIn={onRequireSignIn}
         />
       </div>
     </div>
