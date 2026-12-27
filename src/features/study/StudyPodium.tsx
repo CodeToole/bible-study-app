@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { ParsedScriptureRef } from '../../services/scriptureParser';
+import { VerseText } from '../../components/VerseText';
 
 interface StudyPodiumProps {
   title: string;
@@ -118,7 +119,7 @@ export function StudyPodium({ title, commentary, passages, onClose }: StudyPodiu
                   {item.verses.map((verse) => (
                     <li key={verse.verse}>
                       <span className="verse-number">{verse.verse}</span>
-                      <span>{verse.plainText}</span>
+                      <span><VerseText text={verse.text} redLetter /></span>
                     </li>
                   ))}
                 </ol>

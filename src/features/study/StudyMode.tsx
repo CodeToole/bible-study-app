@@ -420,7 +420,7 @@ export function StudyMode({
                       {hit.bookName} {hit.chapter}:{hit.verse}
                     </strong>
                     <span>
-                      <VerseText text={hit.text} />
+                      <VerseText text={hit.text} redLetter />
                     </span>
                   </button>
                 </li>
@@ -617,7 +617,7 @@ export function StudyMode({
                 >
                   <span className="verse-number">{verse.verse}</span>
                   <span className="verse-text">
-                    {verse.verse === 1 ? <DropCapText text={verse.text} /> : <VerseText text={verse.text} />}
+                    <VerseText text={verse.text} redLetter dropCap={verse.verse === 1} />
                   </span>
                 </div>
               </li>
@@ -800,23 +800,6 @@ export function StudyMode({
         />
       </div>
     </div>
-  );
-}
-
-/** Verse 1 with a gold drop cap on its first letter. The letter stays in normal text flow for selection. */
-function DropCapText({ text }: { text: string }) {
-  const plain = plainVerseText(text);
-  const match = plain.match(/^([^A-Za-z]*)([A-Za-z])/);
-  if (!match) return <>{plain}</>;
-  const lead = match[1];
-  const letter = match[2];
-  const rest = plain.slice(lead.length + letter.length);
-  return (
-    <>
-      {lead}
-      <span className="drop-cap">{letter}</span>
-      {rest}
-    </>
   );
 }
 

@@ -1982,3 +1982,21 @@ h1, h2, h3, .brand, .book-label, .reader-title, .dash-reference, .votd-text, .vo
     font-size: 0.88rem;
   }
 }
+
+/* ---------- Study Mode: red-letter edition (Jesus' spoken words) ---------- */
+:root {
+  /* Classic deep crimson on warm parchment. */
+  --red-letter: #9e1b1b;
+}
+:root[data-theme="dark"] {
+  /* Warm coral-red: clearly red, readable on deep navy, not harsh neon. */
+  --red-letter: #ff7b72;
+}
+.red-letter { color: var(--red-letter); }
+/* Dark-mode highlight tints are mid-tone, so lift the red to a lighter coral there to keep it legible. */
+:root[data-theme="dark"] .reader .verse[class*="hl-"] .red-letter { color: #ffaaa2; }
+/* The Study sidebar is always deep navy, even in light mode. */
+.study-nav .search-results .red-letter { color: #ff7b72; }
+/* Study Podium has its own light/dark toggle, independent of the app theme. */
+.study-podium .red-letter { color: #ff7b72; }
+.study-podium.light .red-letter { color: #9e1b1b; }

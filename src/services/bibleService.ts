@@ -208,3 +208,58 @@ export function searchBible(data: BibleData, query: string, limit = 40): SearchH
   }
   return hits;
 }
+
+export interface VerseSegment {
+  text: string;
+  /** True when this run of text is Jesus' spoken words (inside ‹ › in the source). */
+  red: boolean;
+}
+
+/**
+ * Split stored KJV text into plain and red-letter runs for Study Mode rendering.
+ * The concatenated segment text is identical to plainVerseText(text): ¶, [ ], and
+ * ‹ › are removed, whitespace is collapsed, and the result is trimmed.
+ * Red-letter markers in kjv.json are balanced within each verse, so each verse
+ * can be split on its own.
+ */
+export function verseSegments(text: string): VerseSegment[] {
+  // 1. Drop paragraph marks and supplied-word brackets, recording red-letter state per character.
+  const chars: { ch: string; red: boolean }[] = [];
+  let red = false;
+  for (const ch of text) {
+    if (ch === '‹') {
+      red = true;
+    } else if (ch === '›') {
+      red = false;
+    } else if (ch === '¶' || ch === '[' || ch === ']') {
+      continue;
+    } else {
+      chars.push({ ch, red });
+    }
+  }
+
+  // 2. Collapse whitespace runs to one space (keeping the state of the first whitespace
+  //    character) and trim, mirroring plainVerseText.
+  const collapsed: { ch: string; red: boolean }[] = [];
+  let pendingSpace: { ch: string; red: boolean } | null = null;
+  for (const item of chars) {
+    if (/\s/.test(item.ch)) {
+      if (collapsed.length > 0 && !pendingSpace) pendingSpace = { ch: ' ', red: item.red };
+      continue;
+    }
+    if (pendingSpace) {
+      collapsed.push(pendingSpace);
+      pendingSpace = null;
+    }
+    collapsed.push(item);
+  }
+
+  // 3. Merge neighbouring characters with the same state into runs.
+  const segments: VerseSegment[] = [];
+  for (const item of collapsed) {
+    const last = segments[segments.length - 1];
+    if (last && last.red === item.red) last.text += item.ch;
+    else segments.push({ text: item.ch, red: item.red });
+  }
+  return segments;
+}

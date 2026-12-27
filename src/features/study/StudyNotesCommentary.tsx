@@ -5,6 +5,7 @@ import type { BibleData } from '../../types/bible';
 import type { Commentary } from '../../types/commentary';
 import { downloadStudyNotePdf } from '../../services/studyNotePdf';
 import { StudyPodium } from './StudyPodium';
+import { VerseText } from '../../components/VerseText';
 
 interface StudyNotesCommentaryProps {
   bible: BibleData;
@@ -323,7 +324,7 @@ export function StudyNotesCommentary({
                     {passage.verses.map((verse) => (
                       <li key={verse.verse}>
                         <span className="verse-number">{verse.verse}</span>
-                        <span>{verse.plainText}</span>
+                        <span><VerseText text={verse.text} redLetter /></span>
                       </li>
                     ))}
                   </ol>
