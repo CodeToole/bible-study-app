@@ -64,10 +64,16 @@ export default function App() {
   const [studyRequest, setStudyRequest] = useState<StudyOpenRequest | null>(null);
   const [lastRead, setLastRead] = useState<LastRead | null>(() => readLastRead());
   const [goLiveRequest, setGoLiveRequest] = useState(0);
+  const [fullConsoleRequest, setFullConsoleRequest] = useState(0);
 
   // Refresh the saved reading position whenever the user comes back to Home.
   useEffect(() => {
     if (mode === 'home') setLastRead(readLastRead());
+  }, [mode]);
+
+  // A Full Console request only applies to the Teach Mode visit that triggered it.
+  useEffect(() => {
+    if (mode !== 'teach') setFullConsoleRequest(0);
   }, [mode]);
 
   function openStudy(target: ReaderTarget | null, workspace: 'reader' | 'commentary') {
@@ -212,6 +218,7 @@ export default function App() {
           onOpenTeach={() => setMode('teach')}
           onGoLive={() => {
             setGoLiveRequest((value) => value + 1);
+            setFullConsoleRequest((value) => value + 1);
             setMode('teach');
           }}
         />
@@ -252,6 +259,7 @@ export default function App() {
           }}
           onSendToSchedule={(selection) => {
             setPendingSelection(selection);
+            setFullConsoleRequest((value) => value + 1);
             setMode('teach');
           }}
           commentaries={commentaries}
@@ -280,6 +288,7 @@ export default function App() {
                 text: passage.verses.map((verse) => `${verse.verse} ${verse.text}`).join(' '),
               })),
             });
+            setFullConsoleRequest((value) => value + 1);
             setMode('teach');
           }}
         />
@@ -311,6 +320,7 @@ export default function App() {
             await run(() => saveScheduleSlides(uid, scheduleId, slides));
           }}
           goLiveRequest={goLiveRequest}
+          fullConsoleRequest={fullConsoleRequest}
         />
       ) : (
         <TeacherGate onUnlock={unlockTeacher} />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, MonitorUp, Plus, Presentation, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, LayoutGrid, MonitorUp, Plus, Presentation, SlidersHorizontal, Sparkles, Trash2 } from 'lucide-react';
 import { getBook, getChapter, getPassageVerses, plainVerseText } from '../../services/bibleService';
 import { formatReference, normalizeRange } from '../../services/reference';
 import type { BibleData } from '../../types/bible';
@@ -10,6 +10,9 @@ import { resolveMediaUrl } from '../../services/mediaUrl';
 import type { MediaSlide, NoteSlide, Schedule, ScriptureSlide, Slide } from '../../types/teach';
 import { PresentationMode, SlideStage } from './PresentationMode';
 import { createOperatorSync, openAudienceWindow } from '../../services/liveOutputSync';
+import { readTeachView, saveTeachView, type TeachView } from '../../services/teachViewPreference';
+import { buildTemplateSlides, QUICK_TEMPLATES, type QuickTemplateId } from '../../services/teachTemplates';
+import { SimpleTeachView } from './SimpleTeachView';
 
 interface TeachModeProps {
   bible: BibleData;
@@ -26,6 +29,11 @@ interface TeachModeProps {
   onTeachImportConsumed: () => void;
   /** Incremented by the Home dashboard's "Go Live" button to start presenting the active schedule. */
   goLiveRequest?: number;
+  /**
+   * Incremented when Study Mode sends a passage or Study Note, or Home asks to Go Live.
+   * Teach Mode then opens in Full Console for this visit without changing the saved preference.
+   */
+  fullConsoleRequest?: number;
 }
 
 type Editor =
@@ -48,6 +56,7 @@ export function TeachMode({
   pendingTeachImport,
   onTeachImportConsumed,
   goLiveRequest = 0,
+  fullConsoleRequest = 0,
 }: TeachModeProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedSlideId, setSelectedSlideId] = useState<string | null>(null);
@@ -60,6 +69,24 @@ export function TeachMode({
   const [audienceMessage, setAudienceMessage] = useState<string | null>(null);
   const [importId, setImportId] = useState('');
   const consumedImportRef = useRef<string | null>(null);
+  const [savedView, setSavedView] = useState<TeachView>(() => readTeachView());
+  // Session-only override: show Full Console without overwriting the saved Simple/Full preference.
+  const [sessionFull, setSessionFull] = useState(() => fullConsoleRequest > 0 || Boolean(pendingSelection) || Boolean(pendingTeachImport));
+  const view: TeachView = sessionFull ? 'full' : savedView;
+  const handledFullRef = useRef(fullConsoleRequest);
+
+  function chooseView(next: TeachView) {
+    setSavedView(next);
+    saveTeachView(next);
+    setSessionFull(false);
+    if (next === 'simple') setPresenting(false);
+  }
+
+  useEffect(() => {
+    if (!fullConsoleRequest || handledFullRef.current === fullConsoleRequest) return;
+    handledFullRef.current = fullConsoleRequest;
+    setSessionFull(true);
+  }, [fullConsoleRequest]);
 
   // Track whether the second-monitor Audience window is open, and answer its state requests.
   useEffect(() => {
@@ -123,6 +150,7 @@ export function TeachMode({
 
   useEffect(() => {
     if (!pendingSelection || !schedulesLoaded) return;
+    setSessionFull(true);
     if (!active) {
       setMessage('Create a schedule first, then send the Study Mode selection again.');
       onPendingConsumed();
@@ -193,6 +221,7 @@ export function TeachMode({
   useEffect(() => {
     if (!pendingTeachImport || !schedulesLoaded) return;
     if (consumedImportRef.current === pendingTeachImport.token) return;
+    setSessionFull(true);
     consumedImportRef.current = pendingTeachImport.token;
     void appendStudyNote(pendingTeachImport);
     onTeachImportConsumed();
@@ -237,7 +266,56 @@ export function TeachMode({
 
   const presentIndex = active && selectedSlide ? Math.max(0, active.slides.findIndex((slide) => slide.id === selectedSlide.id)) : 0;
 
+  async function applyTemplate(id: QuickTemplateId) {
+    const template = QUICK_TEMPLATES.find((item) => item.id === id);
+    if (!template) return;
+    const slides = buildTemplateSlides(id, bible);
+    if (slides.length === 0) {
+      setMessage('That template could not load its scripture from the KJV text.');
+      return;
+    }
+    const scheduleId = await onCreate(template.scheduleTitle);
+    if (!scheduleId) {
+      setMessage('The schedule could not be created. Please try again.');
+      return;
+    }
+    await onSaveSlides(scheduleId, slides);
+    setActiveId(scheduleId);
+    setSelectedSlideId(slides[0]?.id ?? null);
+    setMessage(`Created “${template.scheduleTitle}” from the ${template.name} template.`);
+  }
+
+  const viewToggle = (
+    <div className="teach-view-bar">
+      <p className="teach-view-label">
+        <span className="gold-eyebrow">Teach Mode</span>
+        <span className="muted">{view === 'simple' ? 'Simple' : 'Full Console'}</span>
+      </p>
+      <button
+        type="button"
+        className="ghost teach-view-toggle"
+        onClick={() => chooseView(view === 'simple' ? 'full' : 'simple')}
+        aria-pressed={view === 'full'}
+        title={view === 'simple' ? 'Show the full EasyWorship-style console' : 'Return to the Simple view'}
+      >
+        {view === 'simple' ? <SlidersHorizontal size={16} aria-hidden="true" /> : <LayoutGrid size={16} aria-hidden="true" />}
+        {view === 'simple' ? 'Full Console' : 'Simple View'}
+      </button>
+    </div>
+  );
+
+  if (view === 'simple') {
+    return (
+      <div className="teach-shell">
+        {viewToggle}
+        <SimpleTeachView bible={bible} />
+      </div>
+    );
+  }
+
   return (
+    <div className="teach-shell">
+      {viewToggle}
     <div className="teach">
       <aside className="schedule-list">
         <h2>Schedules</h2>
@@ -258,6 +336,25 @@ export function TeachMode({
             Create
           </button>
         </form>
+        <div className="quick-templates" aria-label="Quick Templates">
+          <h3>
+            <Sparkles size={14} aria-hidden="true" />
+            Quick Templates
+          </h3>
+          <div className="quick-template-list">
+            {QUICK_TEMPLATES.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                className="quick-template"
+                onClick={() => void applyTemplate(template.id)}
+              >
+                <strong>{template.name}</strong>
+                <span>{template.description}</span>
+              </button>
+            ))}
+          </div>
+        </div>
         {schedules.length === 0 ? <p className="muted">No schedules yet.</p> : null}
         <ul>
           {schedules.map((schedule) => (
@@ -516,6 +613,7 @@ export function TeachMode({
           onExit={() => setPresenting(false)}
         />
       ) : null}
+    </div>
     </div>
   );
 }
