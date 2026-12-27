@@ -430,7 +430,7 @@ export function StudyMode({
         ) : null}
       </aside>
 
-      <section className="reader" aria-label="Bible text">
+      <section className={selected ? 'reader has-selection' : 'reader'} aria-label="Bible text">
         <div className="reader-toolbar">
           <div className="reader-location">
             <p className="eyebrow">{book.testament === 'OT' ? 'Old Testament' : 'New Testament'}</p>
@@ -575,10 +575,15 @@ export function StudyMode({
           {book.name} {chapter.chapter}
         </h2>
         <p className="hint" role={actionHint ? 'status' : undefined}>
-          {actionHint ?? 'Click a verse, drag across verses, or Shift+click to select a range.'}
+          {actionHint ?? (
+            <>
+              <span className="hint-pointer">Click a verse, drag across verses, or Shift+click to select a range.</span>
+              <span className="hint-touch">Tap a verse to select it, tap another to extend, or long-press and drag.</span>
+            </>
+          )}
         </p>
 
-        <ol className={selection.dragging ? 'verses dragging' : 'verses'}>
+        <ol className={selection.dragging || selection.touchSelecting ? 'verses dragging' : 'verses'}>
           {chapter.verses.map((verse) => {
             const inSelection =
               selection.startVerse !== null &&
@@ -623,6 +628,7 @@ export function StudyMode({
         {selected ? (
           <div className="selection-toolbar" role="toolbar" aria-label="Selection actions">
             <strong>{formatReference(selected)}</strong>
+            <span className="selection-touch-hint">Tap another verse to extend, or long-press &amp; drag</span>
             <div className="swatches" role="group" aria-label="Highlight colors">
               {COLORS.map((color) => {
                 const active = selectedIsHighlighted && activeSelectionColor === color.id;

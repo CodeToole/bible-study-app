@@ -1915,3 +1915,70 @@ h1, h2, h3, .brand, .book-label, .reader-title, .dash-reference, .votd-text, .vo
   padding: 3px;
 }
 .speech-bar .speech-notice-dismiss:hover { color: #f3d37a; }
+
+/* ---------- Study Mode: mobile / touch verse selection ---------- */
+.hint-touch { display: none; }
+.selection-touch-hint { display: none; }
+
+@media (hover: none), (pointer: coarse) {
+  /* Keep native text-selection handles and the iOS/Android callout from fighting verse selection. */
+  .reader .verse,
+  .reader .verse * {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .reader .hint .hint-pointer { display: none; }
+  .reader .hint .hint-touch { display: inline; }
+
+  /* Dock the selection toolbar to the bottom of the screen so it never pushes verses
+     down (layout jump) when it appears under the user's finger. */
+  .reader .selection-toolbar {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-width: 760px;
+    margin: 0 auto;
+    z-index: 30;
+    gap: 8px;
+    box-shadow: 0 10px 30px rgba(6, 11, 24, 0.45);
+  }
+  .reader.has-selection {
+    padding-bottom: 190px;
+  }
+  .selection-toolbar .selection-touch-hint {
+    display: block;
+    flex-basis: 100%;
+    order: 10;
+    font-size: 0.8rem;
+    color: rgba(243, 211, 122, 0.9);
+    letter-spacing: 0.01em;
+  }
+}
+
+/* While a long-press touch selection is being dragged, stop the browser from panning. */
+.reader .verses.dragging {
+  touch-action: none;
+}
+
+@media (max-width: 480px) {
+  .reader .selection-toolbar {
+    padding: 8px 10px;
+  }
+  .reader .selection-toolbar .swatches {
+    max-width: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .reader .selection-toolbar .swatch {
+    width: 24px;
+    height: 24px;
+  }
+  .reader .selection-toolbar button {
+    padding: 6px 10px;
+    font-size: 0.88rem;
+  }
+}
