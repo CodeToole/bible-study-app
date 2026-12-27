@@ -64,6 +64,8 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
   const [logo, setLogo] = useState<LogoSettings>(readLogo);
   const [logoEditorOpen, setLogoEditorOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(true);
+  const [operatorView, setOperatorView] = useState<'console' | 'podium'>('console');
+  const [podiumFont, setPodiumFont] = useState(34);
   const [audienceConnected, setAudienceConnected] = useState(false);
   const [popupBlocked, setPopupBlocked] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -320,6 +322,25 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
           </button>
         </div>
 
+        <div className="operator-view-toggle" role="group" aria-label="Operator view">
+          <button
+            type="button"
+            className={operatorView === 'console' ? 'output-button active' : 'output-button'}
+            aria-pressed={operatorView === 'console'}
+            onClick={() => setOperatorView('console')}
+          >
+            Console View
+          </button>
+          <button
+            type="button"
+            className={operatorView === 'podium' ? 'output-button active' : 'output-button'}
+            aria-pressed={operatorView === 'podium'}
+            onClick={() => setOperatorView('podium')}
+          >
+            Podium View
+          </button>
+        </div>
+
         <div className="presentation-top-actions">
           <button
             type="button"
@@ -356,6 +377,42 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
         <LogoEditor initial={logo} onCancel={() => setLogoEditorOpen(false)} onSave={saveLogo} />
       ) : null}
 
+      {operatorView === 'podium' ? (
+        <div className="operator-podium" aria-label="Podium View">
+          <div className="operator-podium-main" style={{ fontSize: podiumFont }}>
+            <div className="operator-podium-toolbar">
+              <span>PODIUM MODE</span>
+              <button type="button" className="output-button" onClick={() => setPodiumFont((size) => Math.max(22, size - 2))} aria-label="Decrease podium font">A−</button>
+              <button type="button" className="output-button" onClick={() => setPodiumFont((size) => Math.min(56, size + 2))} aria-label="Increase podium font">A+</button>
+            </div>
+            {slide ? (
+              <SlideStage slide={slide} />
+            ) : (
+              <p>This schedule has no slides.</p>
+            )}
+            <div className="operator-podium-notes">
+              <span className="operator-notes-label">Speaker notes</span>
+              <p>{slide?.speakerNotes ? slide.speakerNotes : 'No speaker notes for this slide.'}</p>
+            </div>
+          </div>
+          <aside className="operator-podium-next" aria-label="Next slide">
+            <span className="operator-notes-label">Next slide</span>
+            {slides[index + 1] ? (
+              <>
+                <strong>{slideLabel(slides[index + 1])}</strong>
+                <SlideStage slide={slides[index + 1]} compact />
+              </>
+            ) : (
+              <p>End of schedule.</p>
+            )}
+            <div className="operator-podium-nav">
+              <button type="button" className="output-button" disabled={index <= 0} onClick={() => go(index - 1)}>Previous</button>
+              <button type="button" className="output-button active" disabled={index >= slides.length - 1} onClick={() => go(index + 1)}>Next</button>
+            </div>
+            <p className="operator-podium-hint">The Audience window keeps showing the live projection.</p>
+          </aside>
+        </div>
+      ) : (
       <div className={railOpen ? 'operator-body with-rail' : 'operator-body'}>
         {railOpen ? (
           <aside className="schedule-rail" aria-label="Schedule slide rail">
@@ -401,6 +458,7 @@ export function PresentationMode({ title, slides, startIndex, onExit }: Presenta
           </div>
         </div>
       </div>
+      )}
 
       <div className="presentation-controls">
         <form className="media-form" onSubmit={submitUrl}>

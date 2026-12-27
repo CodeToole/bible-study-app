@@ -7,7 +7,7 @@ This repository is separate from `CodeToole/bible-study-flutter`. The KJV text i
 ## Features
 
 - Google sign-in.
-- **Study Mode** for every signed-in user: book and chapter navigation grouped by Old and New Testament, previous/next chapter, search within the KJV text, click-and-drag multi-verse selection (also single click and Shift+click), highlights, and notes.
+- **Study Mode** for every signed-in user: book and chapter navigation grouped by Old and New Testament, previous/next chapter, search within the KJV text, click-and-drag multi-verse selection (also single click and Shift+click), highlights, notes, and a Study Notes & Commentary workspace with scripture parsing, Parsed Scripture Previews, Podium Mode, PDF, Share, and Copy.
 - **Teach Mode** for teachers: invite-code or custom-claim gate, schedules, scripture slides taken from the KJV file, historical or teaching-note slides, reordering, stage preview, and a full-screen presentation view.
 - Highlights, notes, and schedules are stored per user in Cloud Firestore.
 
@@ -61,7 +61,7 @@ npm run verify:kjv
 
 ## Firestore rules
 
-The database starts locked. Deploy the rules in this repo so each signed-in user can read and write only `users/{their uid}` and that user's `highlights`, `notes`, and `schedules` subcollections. Everything else stays denied.
+The database starts locked. Deploy the rules in this repo so each signed-in user can read and write only `users/{their uid}` and that user's `highlights`, `notes`, `commentaries`, and `schedules` subcollections. Everything else stays denied.
 
 ```bash
 firebase login

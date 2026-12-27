@@ -10,6 +10,9 @@ import { useAuth } from './hooks/AuthContext';
 import { useTheme } from './hooks/useTheme';
 import { useBible } from './hooks/useBible';
 import { describeFirestoreError } from './services/firestoreErrors';
+import { deleteCommentary, saveCommentary, subscribeCommentaries } from './services/commentaryService';
+import type { Commentary, TeachImportRequest } from './types/commentary';
+import type { ParsedScriptureRef } from './services/scriptureParser';
 import {
   deleteHighlight,
   deleteNote,
@@ -54,6 +57,8 @@ export default function App() {
   const [teacherUnlocked, setTeacherUnlocked] = useState(false);
   const [pendingSelection, setPendingSelection] = useState<VerseSelection | null>(null);
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
+  const [commentaries, setCommentaries] = useState<Commentary[]>([]);
+  const [pendingTeachImport, setPendingTeachImport] = useState<TeachImportRequest | null>(null);
 
   useEffect(() => {
     if (!user) {
@@ -61,6 +66,8 @@ export default function App() {
       setNotes([]);
       setSchedules([]);
       setSchedulesLoaded(false);
+      setCommentaries([]);
+      setPendingTeachImport(null);
       setTeacherUnlocked(false);
       setFirestoreError(null);
       return;
@@ -70,6 +77,7 @@ export default function App() {
     const onError = (error: unknown) => setFirestoreError(describeFirestoreError(error));
     const unsubHighlights = subscribeHighlights(uid, setHighlights, onError);
     const unsubNotes = subscribeNotes(uid, setNotes, onError);
+    const unsubCommentaries = subscribeCommentaries(uid, setCommentaries, onError);
     const unsubSchedules = subscribeSchedules(
       uid,
       (next) => {
@@ -102,6 +110,7 @@ export default function App() {
       cancelled = true;
       unsubHighlights();
       unsubNotes();
+      unsubCommentaries();
       unsubSchedules();
     };
   }, [user]);
@@ -200,12 +209,43 @@ export default function App() {
             setPendingSelection(selection);
             setMode('teach');
           }}
+          commentaries={commentaries}
+          onSaveCommentary={async (draft) => {
+            let id = '';
+            await run(async () => {
+              id = await saveCommentary(uid, draft);
+            });
+            return id;
+          }}
+          onDeleteCommentary={async (commentaryId) => {
+            await run(() => deleteCommentary(uid, commentaryId));
+          }}
+          onSendCommentaryToTeach={(note: { title: string; commentary: string; passages: ParsedScriptureRef[] }) => {
+            setPendingTeachImport({
+              token: crypto.randomUUID(),
+              title: note.title,
+              commentary: note.commentary,
+              passages: note.passages.map((passage) => ({
+                bookNumber: passage.bookNumber,
+                bookName: passage.bookName,
+                chapter: passage.chapter,
+                startVerse: passage.startVerse,
+                endVerse: passage.endVerse,
+                reference: passage.referenceLabel,
+                text: passage.verses.map((verse) => `${verse.verse} ${verse.text}`).join(' '),
+              })),
+            });
+            setMode('teach');
+          }}
         />
       ) : teacherUnlocked ? (
         <TeachMode
           bible={bibleData}
           schedules={schedules}
           pendingSelection={pendingSelection}
+          commentaries={commentaries}
+          pendingTeachImport={pendingTeachImport}
+          onTeachImportConsumed={() => setPendingTeachImport(null)}
           schedulesLoaded={schedulesLoaded}
           onPendingConsumed={() => setPendingSelection(null)}
           onCreate={async (title) => {

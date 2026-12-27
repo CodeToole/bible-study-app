@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, MonitorUp, Plus, Presentation, Trash2 } from 'lucide-react';
 import { getBook, getChapter, getPassageVerses, plainVerseText } from '../../services/bibleService';
 import { formatReference, normalizeRange } from '../../services/reference';
 import type { BibleData } from '../../types/bible';
 import type { VerseSelection } from '../../types/study';
+import type { Commentary, TeachImportRequest } from '../../types/commentary';
+import { parseScriptures } from '../../services/scriptureParser';
 import { resolveMediaUrl } from '../../services/mediaUrl';
 import type { MediaSlide, NoteSlide, Schedule, ScriptureSlide, Slide } from '../../types/teach';
 import { PresentationMode, SlideStage } from './PresentationMode';
@@ -19,6 +21,9 @@ interface TeachModeProps {
   onRename: (scheduleId: string, title: string) => Promise<void>;
   onDelete: (scheduleId: string) => Promise<void>;
   onSaveSlides: (scheduleId: string, slides: Slide[]) => Promise<void>;
+  commentaries: Commentary[];
+  pendingTeachImport: TeachImportRequest | null;
+  onTeachImportConsumed: () => void;
 }
 
 type Editor =
@@ -37,6 +42,9 @@ export function TeachMode({
   onRename,
   onDelete,
   onSaveSlides,
+  commentaries,
+  pendingTeachImport,
+  onTeachImportConsumed,
 }: TeachModeProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedSlideId, setSelectedSlideId] = useState<string | null>(null);
@@ -47,6 +55,8 @@ export function TeachMode({
   const [message, setMessage] = useState<string | null>(null);
   const [audienceConnected, setAudienceConnected] = useState(false);
   const [audienceMessage, setAudienceMessage] = useState<string | null>(null);
+  const [importId, setImportId] = useState('');
+  const consumedImportRef = useRef<string | null>(null);
 
   // Track whether the second-monitor Audience window is open, and answer its state requests.
   useEffect(() => {
@@ -117,6 +127,68 @@ export function TeachMode({
     // pendingSelection is the trigger; persist uses the active schedule at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingSelection, schedulesLoaded]);
+
+
+  function slidesFromStudyNote(note: { title: string; commentary: string; passages: TeachImportRequest['passages'] }): Slide[] {
+    const slides: Slide[] = [];
+    const commentary = note.commentary.trim();
+    if (commentary) {
+      slides.push({
+        id: crypto.randomUUID(),
+        type: 'note',
+        title: note.title.trim() || 'Study Notes & Commentary',
+        subtitle: 'Study Notes & Commentary',
+        body: commentary,
+        speakerNotes: commentary,
+      });
+    }
+    for (const passage of note.passages) {
+      slides.push({
+        id: crypto.randomUUID(),
+        type: 'scripture',
+        bookNumber: passage.bookNumber,
+        bookName: passage.bookName,
+        chapter: passage.chapter,
+        startVerse: passage.startVerse,
+        endVerse: passage.endVerse,
+        reference: passage.reference,
+        text: passage.text,
+        speakerNotes: commentary,
+      });
+    }
+    return slides;
+  }
+
+  async function appendStudyNote(note: { title: string; commentary: string; passages: TeachImportRequest['passages'] }) {
+    const slides = slidesFromStudyNote(note);
+    if (slides.length === 0) {
+      setMessage('That study note has no commentary or parsed scriptures to add.');
+      return;
+    }
+    let schedule = active;
+    if (!schedule) {
+      const id = await onCreate(note.title.trim() || 'Study Notes & Commentary');
+      setActiveId(id);
+      await onSaveSlides(id, slides);
+      setSelectedSlideId(slides[0]?.id ?? null);
+      setMessage(`Added ${slides.length} slide${slides.length === 1 ? '' : 's'} from “${note.title.trim() || 'Study Notes & Commentary'}”.`);
+      return;
+    }
+    await onSaveSlides(schedule.id, [...schedule.slides, ...slides]);
+    setSelectedSlideId(slides[slides.length - 1]?.id ?? null);
+    setMessage(`Added ${slides.length} slide${slides.length === 1 ? '' : 's'} from “${note.title.trim() || 'Study Notes & Commentary'}” to ${schedule.title}.`);
+  }
+
+
+  useEffect(() => {
+    if (!pendingTeachImport || !schedulesLoaded) return;
+    if (consumedImportRef.current === pendingTeachImport.token) return;
+    consumedImportRef.current = pendingTeachImport.token;
+    void appendStudyNote(pendingTeachImport);
+    onTeachImportConsumed();
+    // pendingTeachImport is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingTeachImport, schedulesLoaded]);
 
   async function create() {
     const title = newTitle.trim() || 'Untitled schedule';
@@ -198,7 +270,47 @@ export function TeachMode({
 
       <section className="schedule-editor">
         {!active ? (
+          <>
           <p className="muted">Create a schedule to start building slides.</p>
+          {commentaries.length > 0 ? (
+            <div className="reader-actions">
+              <select
+                aria-label="Import Study Notes and Commentary"
+                value={importId}
+                onChange={(event) => setImportId(event.target.value)}
+              >
+                <option value="">Import Study Notes & Commentary</option>
+                {commentaries.map((note) => (
+                  <option key={note.id} value={note.id}>
+                    {note.title || 'Untitled Note'}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="ghost"
+                disabled={!importId}
+                onClick={() => {
+                  const note = commentaries.find((item) => item.id === importId);
+                  if (!note) return;
+                  const passages = parseScriptures(note.content, bible).map((passage) => ({
+                    bookNumber: passage.bookNumber,
+                    bookName: passage.bookName,
+                    chapter: passage.chapter,
+                    startVerse: passage.startVerse,
+                    endVerse: passage.endVerse,
+                    reference: passage.referenceLabel,
+                    text: passage.verses.map((verse) => `${verse.verse} ${verse.text}`).join(' '),
+                  }));
+                  void appendStudyNote({ title: note.title, commentary: note.content, passages });
+                  setImportId('');
+                }}
+              >
+                Add to schedule
+              </button>
+            </div>
+          ) : null}
+          </>
         ) : (
           <>
             <div className="reader-toolbar">
@@ -228,6 +340,43 @@ export function TeachMode({
                 </button>
                 <button type="button" className="ghost" onClick={() => setEditor({ kind: 'media' })}>
                   Add website / YouTube
+                </button>
+                <label className="import-commentary">
+                  <span className="sr-only">Import Study Notes & Commentary</span>
+                  <select
+                    aria-label="Import Study Notes and Commentary"
+                    value={importId}
+                    onChange={(event) => setImportId(event.target.value)}
+                  >
+                    <option value="">Import Study Notes & Commentary</option>
+                    {commentaries.map((note) => (
+                      <option key={note.id} value={note.id}>
+                        {note.title || 'Untitled Note'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="ghost"
+                  disabled={!importId}
+                  onClick={() => {
+                    const note = commentaries.find((item) => item.id === importId);
+                    if (!note) return;
+                    const passages = parseScriptures(note.content, bible).map((passage) => ({
+                      bookNumber: passage.bookNumber,
+                      bookName: passage.bookName,
+                      chapter: passage.chapter,
+                      startVerse: passage.startVerse,
+                      endVerse: passage.endVerse,
+                      reference: passage.referenceLabel,
+                      text: passage.verses.map((verse) => `${verse.verse} ${verse.text}`).join(' '),
+                    }));
+                    void appendStudyNote({ title: note.title, commentary: note.content, passages });
+                    setImportId('');
+                  }}
+                >
+                  Add to schedule
                 </button>
                 <button
                   type="button"

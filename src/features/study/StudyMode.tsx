@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Search, StickyNote, X } from 'lucide-react';
 import { BookNavigator } from './BookNavigator';
+import { StudyNotesCommentary } from './StudyNotesCommentary';
 import { VerseText } from '../../components/VerseText';
 import { adjacentChapter, getBook, getChapter, searchBible } from '../../services/bibleService';
 import { formatReference } from '../../services/reference';
 import type { BibleData } from '../../types/bible';
+import type { Commentary } from '../../types/commentary';
+import type { ParsedScriptureRef } from '../../services/scriptureParser';
 import { normalizeHighlightColor, type Highlight, type HighlightColor, type Note, type VerseSelection } from '../../types/study';
 import { useVerseSelection } from './useVerseSelection';
 
@@ -33,6 +36,10 @@ interface StudyModeProps {
   onSaveNote: (selection: VerseSelection, text: string, noteId?: string) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
   onSendToSchedule: (selection: VerseSelection) => void;
+  commentaries: Commentary[];
+  onSaveCommentary: (draft: { id?: string; title: string; content: string; parsedReferences: string[] }) => Promise<string>;
+  onDeleteCommentary: (commentaryId: string) => Promise<void>;
+  onSendCommentaryToTeach: (note: { title: string; commentary: string; passages: ParsedScriptureRef[] }) => void;
 }
 
 export function StudyMode({
@@ -45,6 +52,10 @@ export function StudyMode({
   onSaveNote,
   onDeleteNote,
   onSendToSchedule,
+  commentaries,
+  onSaveCommentary,
+  onDeleteCommentary,
+  onSendCommentaryToTeach,
 }: StudyModeProps) {
   const [bookNumber, setBookNumber] = useState(1);
   const [chapterNumber, setChapterNumber] = useState(1);
@@ -54,6 +65,9 @@ export function StudyMode({
   const [noteEditor, setNoteEditor] = useState<{ selection: VerseSelection; text: string; id?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [navigatorOpen, setNavigatorOpen] = useState(false);
+  const [workspace, setWorkspace] = useState<'reader' | 'commentary'>('reader');
+  const pendingReaderRef = useRef<{ startVerse: number; endVerse: number } | null>(null);
+  const [readerJump, setReaderJump] = useState(0);
 
   const book = getBook(bible, bookNumber) ?? bible.books[0];
   const chapter = getChapter(bible, book.bookNumber, chapterNumber) ?? book.chapters[0];
@@ -141,10 +155,49 @@ export function StudyMode({
     }
   }
 
+  useEffect(() => {
+    const pending = pendingReaderRef.current;
+    if (!pending || workspace !== 'reader') return;
+    pendingReaderRef.current = null;
+    selection.selectVerse(pending.startVerse, false, true);
+    if (pending.endVerse !== pending.startVerse) {
+      selection.selectVerse(pending.endVerse, true, true);
+    }
+  }, [bookNumber, chapterNumber, workspace, readerJump, selection]);
+
+  function openInReader(passage: ParsedScriptureRef) {
+    pendingReaderRef.current = { startVerse: passage.startVerse, endVerse: passage.endVerse };
+    setWorkspace('reader');
+    goTo(passage.bookNumber, passage.chapter);
+    setReaderJump((value) => value + 1);
+  }
+
   const previous = adjacentChapter(bible, book.bookNumber, chapter.chapter, -1);
   const next = adjacentChapter(bible, book.bookNumber, chapter.chapter, 1);
 
   return (
+    <div className="study-shell">
+      <div className="study-workspace-tabs" role="tablist" aria-label="Study workspace">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspace === 'reader'}
+          className={workspace === 'reader' ? 'tab active' : 'tab'}
+          onClick={() => setWorkspace('reader')}
+        >
+          Reader
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspace === 'commentary'}
+          className={workspace === 'commentary' ? 'tab active' : 'tab'}
+          onClick={() => setWorkspace('commentary')}
+        >
+          Study Notes & Commentary
+        </button>
+      </div>
+      <div className={workspace === 'reader' ? 'study-workspace' : 'study-workspace hidden-workspace'} hidden={workspace !== 'reader'}>
     <div className={notesOpen ? 'study layout-notes' : 'study'}>
       <aside className="study-nav" aria-label="Books and search">
         <label className="search-field">
@@ -431,6 +484,19 @@ export function StudyMode({
           </div>
         </div>
       ) : null}
+    </div>
+      </div>
+      <div className={workspace === 'commentary' ? 'study-workspace' : 'study-workspace hidden-workspace'} hidden={workspace !== 'commentary'}>
+        <StudyNotesCommentary
+          bible={bible}
+          commentaries={commentaries}
+          canSendToSchedule={canSendToSchedule}
+          onSave={onSaveCommentary}
+          onDelete={onDeleteCommentary}
+          onOpenInReader={openInReader}
+          onSendToTeach={onSendCommentaryToTeach}
+        />
+      </div>
     </div>
   );
 }
