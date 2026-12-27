@@ -21,7 +21,16 @@ export interface NoteSlide {
   speakerNotes: string;
 }
 
-export type Slide = ScriptureSlide | NoteSlide;
+/** A website or YouTube video queued in a schedule and shown on the Go Live stage. */
+export interface MediaSlide {
+  id: string;
+  type: 'media';
+  title: string;
+  url: string;
+  speakerNotes: string;
+}
+
+export type Slide = ScriptureSlide | NoteSlide | MediaSlide;
 
 export interface Schedule {
   id: string;

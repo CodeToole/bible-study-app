@@ -1,14 +1,20 @@
 import { BookOpen, LogOut, Presentation } from 'lucide-react';
 import { useAuth } from '../hooks/AuthContext';
+import type { ResolvedTheme, ThemePreference } from '../hooks/useTheme';
+import { ThemeToggle } from './ThemeToggle';
 
 export type AppMode = 'study' | 'teach';
 
 interface HeaderProps {
   mode: AppMode;
   onModeChange: (mode: AppMode) => void;
+  themePreference: ThemePreference;
+  resolvedTheme: ResolvedTheme;
+  onToggleTheme: () => void;
+  onUseSystemTheme: () => void;
 }
 
-export function Header({ mode, onModeChange }: HeaderProps) {
+export function Header({ mode, onModeChange, themePreference, resolvedTheme, onToggleTheme, onUseSystemTheme }: HeaderProps) {
   const { user, signOut } = useAuth();
   const name = user?.displayName || user?.email || 'Signed in';
 
@@ -38,6 +44,12 @@ export function Header({ mode, onModeChange }: HeaderProps) {
           Teach
         </button>
       </nav>
+      <ThemeToggle
+        preference={themePreference}
+        resolved={resolvedTheme}
+        onToggle={onToggleTheme}
+        onUseSystem={onUseSystemTheme}
+      />
       <div className="user-chip">
         {user?.photoURL ? (
           <img src={user.photoURL} alt="" className="avatar" referrerPolicy="no-referrer" />

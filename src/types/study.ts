@@ -1,4 +1,26 @@
-export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink';
+export const HIGHLIGHT_COLORS = [
+  'yellow',
+  'amber',
+  'orange',
+  'coral',
+  'pink',
+  'rose',
+  'purple',
+  'indigo',
+  'blue',
+  'teal',
+  'green',
+  'lime',
+] as const;
+
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+
+/** Map any stored color string to a known highlight color (older or unknown values fall back to yellow). */
+export function normalizeHighlightColor(value: unknown): HighlightColor {
+  return typeof value === 'string' && (HIGHLIGHT_COLORS as readonly string[]).includes(value)
+    ? (value as HighlightColor)
+    : 'yellow';
+}
 
 export interface VerseSelection {
   bookNumber: number;

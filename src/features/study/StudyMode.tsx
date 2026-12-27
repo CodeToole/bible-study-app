@@ -1,17 +1,26 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search, StickyNote, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Search, StickyNote, X } from 'lucide-react';
+import { BookNavigator } from './BookNavigator';
 import { VerseText } from '../../components/VerseText';
 import { adjacentChapter, getBook, getChapter, searchBible } from '../../services/bibleService';
 import { formatReference } from '../../services/reference';
 import type { BibleData } from '../../types/bible';
-import type { Highlight, HighlightColor, Note, VerseSelection } from '../../types/study';
+import { normalizeHighlightColor, type Highlight, type HighlightColor, type Note, type VerseSelection } from '../../types/study';
 import { useVerseSelection } from './useVerseSelection';
 
 const COLORS: { id: HighlightColor; label: string }[] = [
   { id: 'yellow', label: 'Yellow' },
-  { id: 'green', label: 'Green' },
-  { id: 'blue', label: 'Blue' },
+  { id: 'amber', label: 'Amber' },
+  { id: 'orange', label: 'Orange' },
+  { id: 'coral', label: 'Coral' },
   { id: 'pink', label: 'Pink' },
+  { id: 'rose', label: 'Rose' },
+  { id: 'purple', label: 'Purple' },
+  { id: 'indigo', label: 'Indigo' },
+  { id: 'blue', label: 'Blue' },
+  { id: 'teal', label: 'Teal' },
+  { id: 'green', label: 'Green' },
+  { id: 'lime', label: 'Lime' },
 ];
 
 interface StudyModeProps {
@@ -44,6 +53,7 @@ export function StudyMode({
   const [notesScope, setNotesScope] = useState<'chapter' | 'all'>('chapter');
   const [noteEditor, setNoteEditor] = useState<{ selection: VerseSelection; text: string; id?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [navigatorOpen, setNavigatorOpen] = useState(false);
 
   const book = getBook(bible, bookNumber) ?? bible.books[0];
   const chapter = getChapter(bible, book.bookNumber, chapterNumber) ?? book.chapters[0];
@@ -66,6 +76,17 @@ export function StudyMode({
   const chapterHighlights = highlights.filter(
     (item) => item.bookNumber === book.bookNumber && item.chapter === chapter.chapter,
   );
+
+  const selectionHighlight = selected
+    ? chapterHighlights.find(
+        (item) => selected.startVerse >= item.startVerse && selected.startVerse <= item.endVerse,
+      ) ??
+      chapterHighlights.find(
+        (item) => item.startVerse <= selected.endVerse && item.endVerse >= selected.startVerse,
+      )
+    : undefined;
+  const selectedIsHighlighted = Boolean(selectionHighlight);
+  const activeSelectionColor = selectionHighlight ? normalizeHighlightColor(selectionHighlight.color) : null;
 
   const visibleNotes = notes.filter((note) =>
     notesScope === 'all'
@@ -172,34 +193,47 @@ export function StudyMode({
 
       <section className="reader" aria-label="Bible text">
         <div className="reader-toolbar">
-          <div>
+          <div className="reader-location">
             <p className="eyebrow">{book.testament === 'OT' ? 'Old Testament' : 'New Testament'}</p>
-            <h1>
-              {book.name} {chapter.chapter}
-            </h1>
+            <div className="book-label-nav">
+              <button
+                type="button"
+                className="ghost icon-button chapter-jump"
+                onClick={() => move(-1)}
+                disabled={!previous}
+                aria-label="Previous chapter"
+                title="Previous chapter"
+              >
+                <ChevronLeft size={24} aria-hidden="true" />
+              </button>
+              <h1 className="book-label-heading">
+                <button
+                  type="button"
+                  className="book-label"
+                  onClick={() => setNavigatorOpen(true)}
+                  aria-haspopup="dialog"
+                  aria-expanded={navigatorOpen}
+                  title="Choose a book and chapter"
+                >
+                  <span>
+                    {book.name} {chapter.chapter}
+                  </span>
+                  <ChevronDown size={22} aria-hidden="true" className="book-label-caret" />
+                </button>
+              </h1>
+              <button
+                type="button"
+                className="ghost icon-button chapter-jump"
+                onClick={() => move(1)}
+                disabled={!next}
+                aria-label="Next chapter"
+                title="Next chapter"
+              >
+                <ChevronRight size={24} aria-hidden="true" />
+              </button>
+            </div>
           </div>
           <div className="reader-actions">
-            <label>
-              Chapter
-              <select
-                value={chapter.chapter}
-                onChange={(event) => setChapterNumber(Number(event.target.value))}
-              >
-                {book.chapters.map((item) => (
-                  <option key={item.chapter} value={item.chapter}>
-                    {item.chapter}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="button" className="ghost" onClick={() => move(-1)} disabled={!previous}>
-              <ChevronLeft size={18} aria-hidden="true" />
-              Previous
-            </button>
-            <button type="button" className="ghost" onClick={() => move(1)} disabled={!next}>
-              Next
-              <ChevronRight size={18} aria-hidden="true" />
-            </button>
             <button type="button" className="ghost" onClick={() => setNotesOpen((open) => !open)}>
               <StickyNote size={16} aria-hidden="true" />
               Notes
@@ -220,7 +254,7 @@ export function StudyMode({
             const classes = [
               'verse',
               inSelection ? 'selected' : '',
-              highlight ? `hl-${highlight.color}` : '',
+              highlight ? `hl-${normalizeHighlightColor(highlight.color)}` : '',
             ]
               .filter(Boolean)
               .join(' ');
@@ -253,17 +287,22 @@ export function StudyMode({
         {selected ? (
           <div className="selection-toolbar" role="toolbar" aria-label="Selection actions">
             <strong>{formatReference(selected)}</strong>
-            <div className="swatches">
-              {COLORS.map((color) => (
-                <button
-                  key={color.id}
-                  type="button"
-                  className={`swatch ${color.id}`}
-                  aria-label={`Highlight ${color.label}`}
-                  disabled={busy}
-                  onClick={() => void applyHighlight(color.id)}
-                />
-              ))}
+            <div className="swatches" role="group" aria-label="Highlight colors">
+              {COLORS.map((color) => {
+                const active = selectedIsHighlighted && activeSelectionColor === color.id;
+                return (
+                  <button
+                    key={color.id}
+                    type="button"
+                    className={active ? `swatch ${color.id} active` : `swatch ${color.id}`}
+                    aria-label={`Highlight ${color.label}`}
+                    aria-pressed={active}
+                    title={color.label}
+                    disabled={busy}
+                    onClick={() => void applyHighlight(color.id)}
+                  />
+                );
+              })}
               <button type="button" className="ghost" disabled={busy} onClick={() => void clearHighlight()}>
                 Clear highlight
               </button>
@@ -352,6 +391,16 @@ export function StudyMode({
             ))}
           </ul>
         </aside>
+      ) : null}
+
+      {navigatorOpen ? (
+        <BookNavigator
+          bible={bible}
+          currentBookNumber={book.bookNumber}
+          currentChapter={chapter.chapter}
+          onSelect={goTo}
+          onClose={() => setNavigatorOpen(false)}
+        />
       ) : null}
 
       {noteEditor ? (

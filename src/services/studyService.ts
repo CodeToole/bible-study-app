@@ -11,7 +11,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import type { Highlight, HighlightColor, Note, VerseSelection } from '../types/study';
+import { normalizeHighlightColor, type Highlight, type HighlightColor, type Note, type VerseSelection } from '../types/study';
 import { formatReference } from './reference';
 
 function toDate(value: unknown): Date | null {
@@ -50,7 +50,7 @@ export function subscribeHighlights(
         return {
           id: item.id,
           ...selection,
-          color: (data.color as HighlightColor) ?? 'yellow',
+          color: normalizeHighlightColor(data.color),
           reference: String(data.reference ?? formatReference(selection)),
           createdAt: toDate(data.createdAt),
           updatedAt: toDate(data.updatedAt),

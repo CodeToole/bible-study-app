@@ -1,11 +1,30 @@
 import { BookOpen } from 'lucide-react';
 import { useAuth } from '../hooks/AuthContext';
+import type { ResolvedTheme, ThemePreference } from '../hooks/useTheme';
+import { ThemeToggle } from './ThemeToggle';
 
-export function SignInScreen() {
+interface SignInScreenProps {
+  theme: {
+    preference: ThemePreference;
+    resolved: ResolvedTheme;
+    toggle: () => void;
+    setPreference: (next: ThemePreference) => void;
+  };
+}
+
+export function SignInScreen({ theme }: SignInScreenProps) {
   const { signInWithGoogle, error } = useAuth();
 
   return (
     <main className="signin">
+      <div className="signin-theme">
+        <ThemeToggle
+          preference={theme.preference}
+          resolved={theme.resolved}
+          onToggle={theme.toggle}
+          onUseSystem={() => theme.setPreference('system')}
+        />
+      </div>
       <section className="signin-card">
         <div className="brand-mark" aria-hidden="true">
           <BookOpen size={32} />

@@ -13,7 +13,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import type { NoteSlide, Schedule, ScriptureSlide, Slide } from '../types/teach';
+import type { MediaSlide, NoteSlide, Schedule, ScriptureSlide, Slide } from '../types/teach';
 
 function toDate(value: unknown): Date | null {
   return value instanceof Timestamp ? value.toDate() : null;
@@ -38,6 +38,16 @@ function parseSlide(value: unknown): Slide | null {
       endVerse: Number(data.endVerse),
       reference: String(data.reference ?? ''),
       text: String(data.text ?? ''),
+      speakerNotes: String(data.speakerNotes ?? ''),
+    };
+    return slide;
+  }
+  if (data.type === 'media' || data.type === 'web') {
+    const slide: MediaSlide = {
+      id,
+      type: 'media',
+      title: String(data.title ?? ''),
+      url: String(data.url ?? ''),
       speakerNotes: String(data.speakerNotes ?? ''),
     };
     return slide;

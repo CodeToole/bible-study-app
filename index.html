@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Bible Study App — KJV study with notes and highlights, plus a teacher presentation mode." />
     <title>Bible Study App</title>
+    <script>
+      // Apply the saved theme (or the system preference) before the app paints, to avoid a flash.
+      (function () {
+        var pref = null;
+        try { pref = localStorage.getItem('bible-study-theme'); } catch (e) {}
+        var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var theme = dark ? 'dark' : 'light';
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

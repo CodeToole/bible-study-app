@@ -7,6 +7,7 @@ import { StudyMode } from './features/study/StudyMode';
 import { TeachMode } from './features/teach/TeachMode';
 import { TeacherGate } from './features/teach/TeacherGate';
 import { useAuth } from './hooks/AuthContext';
+import { useTheme } from './hooks/useTheme';
 import { useBible } from './hooks/useBible';
 import { describeFirestoreError } from './services/firestoreErrors';
 import {
@@ -37,6 +38,13 @@ function sessionKey(uid: string) {
 
 export default function App() {
   const { user, loading } = useAuth();
+  const theme = useTheme();
+  const headerTheme = {
+    themePreference: theme.preference,
+    resolvedTheme: theme.resolved,
+    onToggleTheme: theme.toggle,
+    onUseSystemTheme: () => theme.setPreference('system'),
+  };
   const bible = useBible();
   const [mode, setMode] = useState<AppMode>('study');
   const [highlights, setHighlights] = useState<Highlight[]>([]);
@@ -126,13 +134,13 @@ export default function App() {
   }
 
   if (!user) {
-    return <SignInScreen />;
+    return <SignInScreen theme={theme} />;
   }
 
   if (bible.loading) {
     return (
       <div className="app-shell">
-        <Header mode={mode} onModeChange={setMode} />
+        <Header mode={mode} onModeChange={setMode} {...headerTheme} />
         <main className="centered">Loading the King James Version…</main>
       </div>
     );
@@ -141,7 +149,7 @@ export default function App() {
   if (bible.error || !bible.data) {
     return (
       <div className="app-shell">
-        <Header mode={mode} onModeChange={setMode} />
+        <Header mode={mode} onModeChange={setMode} {...headerTheme} />
         <main className="centered">
           <Banner message={bible.error ?? 'Could not load the KJV text.'} />
         </main>
@@ -154,7 +162,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Header mode={mode} onModeChange={setMode} />
+      <Header mode={mode} onModeChange={setMode} {...headerTheme} />
       {firestoreError ? <Banner message={firestoreError} onDismiss={() => setFirestoreError(null)} /> : null}
       {mode === 'study' ? (
         <StudyMode

@@ -4,7 +4,8 @@ import { getBook, getChapter, getPassageVerses, plainVerseText } from '../../ser
 import { formatReference, normalizeRange } from '../../services/reference';
 import type { BibleData } from '../../types/bible';
 import type { VerseSelection } from '../../types/study';
-import type { NoteSlide, Schedule, ScriptureSlide, Slide } from '../../types/teach';
+import { resolveMediaUrl } from '../../services/mediaUrl';
+import type { MediaSlide, NoteSlide, Schedule, ScriptureSlide, Slide } from '../../types/teach';
 import { PresentationMode, SlideStage } from './PresentationMode';
 
 interface TeachModeProps {
@@ -22,6 +23,7 @@ interface TeachModeProps {
 type Editor =
   | { kind: 'scripture'; slide?: ScriptureSlide }
   | { kind: 'note'; slide?: NoteSlide }
+  | { kind: 'media'; slide?: MediaSlide }
   | null;
 
 export function TeachMode({
@@ -207,10 +209,12 @@ export function TeachMode({
                 <button type="button" className="ghost" onClick={() => setEditor({ kind: 'note' })}>
                   Add teaching note
                 </button>
+                <button type="button" className="ghost" onClick={() => setEditor({ kind: 'media' })}>
+                  Add website / YouTube
+                </button>
                 <button
                   type="button"
                   className="primary"
-                  disabled={active.slides.length === 0}
                   onClick={() => setPresenting(true)}
                 >
                   <Presentation size={16} aria-hidden="true" />
@@ -239,9 +243,19 @@ export function TeachMode({
                   >
                     <span className="slide-index">{index + 1}</span>
                     <span>
-                      <strong>{slide.type === 'scripture' ? slide.reference : slide.title || 'Teaching note'}</strong>
+                      <strong>
+                        {slide.type === 'scripture'
+                          ? slide.reference
+                          : slide.type === 'media'
+                            ? slide.title || (resolveMediaUrl(slide.url)?.kind === 'youtube' ? 'YouTube video' : 'Website')
+                            : slide.title || 'Teaching note'}
+                      </strong>
                       <span className="muted">
-                        {slide.type === 'scripture' ? 'Scripture' : slide.subtitle || 'Historical / teaching note'}
+                        {slide.type === 'scripture'
+                          ? 'Scripture'
+                          : slide.type === 'media'
+                            ? `${resolveMediaUrl(slide.url)?.kind === 'youtube' ? 'YouTube' : 'Website'} · ${slide.url}`
+                            : slide.subtitle || 'Historical / teaching note'}
                       </span>
                     </span>
                   </button>
@@ -256,7 +270,13 @@ export function TeachMode({
                       type="button"
                       className="ghost"
                       onClick={() =>
-                        setEditor(slide.type === 'scripture' ? { kind: 'scripture', slide } : { kind: 'note', slide })
+                        setEditor(
+                          slide.type === 'scripture'
+                            ? { kind: 'scripture', slide }
+                            : slide.type === 'media'
+                              ? { kind: 'media', slide }
+                              : { kind: 'note', slide },
+                        )
                       }
                     >
                       Edit
@@ -290,6 +310,9 @@ export function TeachMode({
           onCancel={() => setEditor(null)}
           onSave={(slide) => void saveEditorSlide(slide)}
         />
+      ) : null}
+      {editor?.kind === 'media' ? (
+        <MediaSlideEditor slide={editor.slide} onCancel={() => setEditor(null)} onSave={(slide) => void saveEditorSlide(slide)} />
       ) : null}
       {editor?.kind === 'note' ? (
         <NoteSlideEditor slide={editor.slide} onCancel={() => setEditor(null)} onSave={(slide) => void saveEditorSlide(slide)} />
@@ -489,6 +512,75 @@ function NoteSlideEditor({
                 title: title.trim(),
                 subtitle: subtitle.trim(),
                 body: body.trim(),
+                speakerNotes: speakerNotes.trim(),
+              })
+            }
+          >
+            Save slide
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MediaSlideEditor({
+  slide,
+  onCancel,
+  onSave,
+}: {
+  slide?: MediaSlide;
+  onCancel: () => void;
+  onSave: (slide: MediaSlide) => void;
+}) {
+  const [title, setTitle] = useState(slide?.title ?? '');
+  const [url, setUrl] = useState(slide?.url ?? '');
+  const [speakerNotes, setSpeakerNotes] = useState(slide?.speakerNotes ?? '');
+  const resolved = resolveMediaUrl(url);
+  const invalid = url.trim().length > 0 && !resolved;
+
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onCancel}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="media-slide-title" onClick={(event) => event.stopPropagation()}>
+        <h2 id="media-slide-title">{slide ? 'Edit website / YouTube slide' : 'Add website / YouTube slide'}</h2>
+        <label>
+          Title (optional)
+          <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Opening video" />
+        </label>
+        <label>
+          Website or YouTube URL
+          <input
+            value={url}
+            inputMode="url"
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="https://www.youtube.com/watch?v=..."
+          />
+        </label>
+        {resolved ? (
+          <p className="muted small">
+            {resolved.kind === 'youtube' ? 'YouTube video' : 'Website'} · shows on stage as {resolved.embedUrl}
+          </p>
+        ) : null}
+        {invalid ? <p className="form-error small">Enter a valid web address, starting with https://.</p> : null}
+        <label>
+          Speaker notes
+          <textarea rows={3} value={speakerNotes} onChange={(event) => setSpeakerNotes(event.target.value)} />
+        </label>
+        <div className="row end">
+          <button type="button" className="ghost" onClick={onCancel}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={!resolved}
+            onClick={() =>
+              resolved &&
+              onSave({
+                id: slide?.id ?? crypto.randomUUID(),
+                type: 'media',
+                title: title.trim(),
+                url: resolved.url,
                 speakerNotes: speakerNotes.trim(),
               })
             }
