@@ -2000,3 +2000,162 @@ h1, h2, h3, .brand, .book-label, .reader-title, .dash-reference, .votd-text, .vo
 /* Study Podium has its own light/dark toggle, independent of the app theme. */
 .study-podium .red-letter { color: #ff7b72; }
 .study-podium.light .red-letter { color: #9e1b1b; }
+
+/* ---------- Study Mode: bookmarks, expanded highlight palette, verse sharing ---------- */
+
+/* Bookmarked verses: a small gold bookmark beside the verse number. */
+.reader .verse-number { position: relative; }
+.reader .verse-bookmark-marker {
+  display: block;
+  margin-top: 3px;
+  color: var(--gold);
+  fill: var(--gold);
+  opacity: 0.9;
+}
+.reader .verse.bookmarked .verse-number { color: var(--gold-bright); }
+
+.selection-toolbar .selection-bookmark,
+.selection-toolbar .selection-share { display: inline-flex; align-items: center; gap: 6px; }
+.selection-toolbar .selection-bookmark.active {
+  color: #0b1428;
+  background: var(--gold);
+  border-color: var(--gold);
+}
+
+/* Highlight picker: one scrollable row so 24 colors fit on phones and desktops. */
+.selection-toolbar .swatches {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: min(100%, 360px);
+  padding: 5px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(226, 185, 91, 0.6) transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.selection-toolbar .swatch { flex: 0 0 auto; }
+
+.bookmarks-panel .bookmarks-storage-note { margin: 0 0 10px; font-size: 0.88rem; }
+.bookmark-list .bookmark-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.link-notice {
+  max-width: 760px;
+  margin: 12px auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gold-line);
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+.link-notice .ghost { padding: 4px 6px; }
+
+.share-dialog { width: min(520px, calc(100vw - 24px)); }
+.share-dialog .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.share-dialog h2 { margin: 0; color: var(--gold); font-family: var(--serif); }
+.share-preview {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--gold);
+  background: var(--soft);
+  border-radius: 8px;
+  font-family: var(--serif);
+  line-height: 1.6;
+  max-height: 180px;
+  overflow: auto;
+}
+.share-link-field { display: grid; gap: 4px; font-size: 0.88rem; color: var(--muted); }
+.share-link-field input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.share-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.share-status { min-height: 1.2em; margin: 10px 0 0; color: var(--gold); font-size: 0.9rem; }
+
+/* Added highlight colors: soft tints in light mode, deep tints in dark mode. */
+:root {
+  --hl-red: #f8c9c4;
+  --hl-peach: #ffdcc8;
+  --hl-gold: #f3e3a3;
+  --hl-olive: #e3e7b0;
+  --hl-mint: #c9f0d8;
+  --hl-aqua: #c2f1ec;
+  --hl-cyan: #c4ecf7;
+  --hl-sky: #cfe3fb;
+  --hl-violet: #ddd0fa;
+  --hl-magenta: #f3cdf0;
+  --hl-fuchsia: #f7cbe2;
+  --hl-slate: #dbe0e8;
+}
+:root[data-theme="dark"] {
+  --hl-red: #6e2a26;
+  --hl-peach: #6e3d26;
+  --hl-gold: #5f5014;
+  --hl-olive: #4c5218;
+  --hl-mint: #1f5538;
+  --hl-aqua: #175550;
+  --hl-cyan: #174e60;
+  --hl-sky: #1f4470;
+  --hl-violet: #43306e;
+  --hl-magenta: #642a60;
+  --hl-fuchsia: #682a4c;
+  --hl-slate: #3a4354;
+}
+.hl-red { background: var(--hl-red); }
+.hl-peach { background: var(--hl-peach); }
+.hl-gold { background: var(--hl-gold); }
+.hl-olive { background: var(--hl-olive); }
+.hl-mint { background: var(--hl-mint); }
+.hl-aqua { background: var(--hl-aqua); }
+.hl-cyan { background: var(--hl-cyan); }
+.hl-sky { background: var(--hl-sky); }
+.hl-violet { background: var(--hl-violet); }
+.hl-magenta { background: var(--hl-magenta); }
+.hl-fuchsia { background: var(--hl-fuchsia); }
+.hl-slate { background: var(--hl-slate); }
+.swatch.red { background: #e5534b; }
+.swatch.peach { background: #f6a97a; }
+.swatch.gold { background: #e0c04a; }
+.swatch.olive { background: #a8b04a; }
+.swatch.mint { background: #6fd39a; }
+.swatch.aqua { background: #4fd1c5; }
+.swatch.cyan { background: #45c2e0; }
+.swatch.sky { background: #6fb1f2; }
+.swatch.violet { background: #9b7cf0; }
+.swatch.magenta { background: #d86fd0; }
+.swatch.fuchsia { background: #e86aa8; }
+.swatch.slate { background: #9aa6b8; }
+
+@media (max-width: 480px), (pointer: coarse) {
+  .reader .selection-toolbar .swatches {
+    flex: 1 1 100%;
+    max-width: 100%;
+    order: 2;
+  }
+  .reader .selection-toolbar .selection-bookmark,
+  .reader .selection-toolbar .selection-share,
+  .reader .selection-toolbar .selection-listen {
+    padding: 6px 9px;
+  }
+}
+/* Keep dialogs (share, notes, sign-in) above the fixed mobile selection toolbar. */
+.modal-backdrop { z-index: 70; }

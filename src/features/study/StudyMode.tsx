@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Highlighter, Presentation, Search, StickyNote, Volume2, X } from 'lucide-react';
+import { Bookmark as BookmarkIcon, ChevronDown, ChevronLeft, ChevronRight, Highlighter, Presentation, Search, Share2, StickyNote, Volume2, X } from 'lucide-react';
 import { BookNavigator } from './BookNavigator';
 import { StudyNotesCommentary } from './StudyNotesCommentary';
 import { SpeechBar, type ListenSource } from './SpeechBar';
@@ -13,6 +13,8 @@ import type { BibleData } from '../../types/bible';
 import type { Commentary } from '../../types/commentary';
 import type { ParsedScriptureRef } from '../../services/scriptureParser';
 import { normalizeHighlightColor, type Highlight, type HighlightColor, type Note, type VerseSelection } from '../../types/study';
+import type { Bookmark } from '../../services/bookmarkService';
+import { ShareDialog } from './ShareDialog';
 import { useVerseSelection } from './useVerseSelection';
 
 const COLORS: { id: HighlightColor; label: string }[] = [
@@ -28,6 +30,18 @@ const COLORS: { id: HighlightColor; label: string }[] = [
   { id: 'teal', label: 'Teal' },
   { id: 'green', label: 'Green' },
   { id: 'lime', label: 'Lime' },
+  { id: 'olive', label: 'Olive' },
+  { id: 'mint', label: 'Mint' },
+  { id: 'aqua', label: 'Aqua' },
+  { id: 'cyan', label: 'Cyan' },
+  { id: 'sky', label: 'Sky blue' },
+  { id: 'violet', label: 'Violet' },
+  { id: 'magenta', label: 'Magenta' },
+  { id: 'fuchsia', label: 'Fuchsia' },
+  { id: 'red', label: 'Red' },
+  { id: 'peach', label: 'Peach' },
+  { id: 'gold', label: 'Gold' },
+  { id: 'slate', label: 'Slate' },
 ];
 
 interface StudyModeProps {
@@ -52,6 +66,13 @@ interface StudyModeProps {
   /** Guest (signed out): reading, selecting, search, and listening stay open; saving asks for sign-in. */
   guest?: boolean;
   onRequireSignIn?: (reason: 'highlight' | 'note' | 'commentary' | 'saved-notes') => void;
+  /** Bookmarked verses or ranges (Firestore when signed in, localStorage for guests). */
+  bookmarks?: Bookmark[];
+  onToggleBookmark?: (selection: VerseSelection) => Promise<void> | void;
+  onDeleteBookmark?: (bookmarkId: string) => Promise<void> | void;
+  /** Message about a shared verse link, shown above the chapter. */
+  linkNotice?: string | null;
+  onDismissLinkNotice?: () => void;
 }
 
 export interface StudyOpenRequest {
@@ -82,6 +103,11 @@ export function StudyMode({
   active = true,
   guest = false,
   onRequireSignIn,
+  bookmarks = [],
+  onToggleBookmark,
+  onDeleteBookmark,
+  linkNotice = null,
+  onDismissLinkNotice,
 }: StudyModeProps) {
   // Start where the reader left off on this device (Genesis 1 when nothing is saved yet).
   const [initialLocation] = useState(() => readLastRead());
@@ -101,6 +127,9 @@ export function StudyMode({
   const speech = useStudyVoiceReader();
   const [listenOpen, setListenOpen] = useState(false);
   const [listenSource, setListenSource] = useState<ListenSource>('chapter');
+  const [bookmarksOpen, setBookmarksOpen] = useState(false);
+  const [shareSelection, setShareSelection] = useState<VerseSelection | null>(null);
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const stopSpeech = speech.stop;
 
   const book = getBook(bible, bookNumber) ?? bible.books[0];
@@ -152,6 +181,42 @@ export function StudyMode({
   function move(direction: -1 | 1) {
     const next = adjacentChapter(bible, book.bookNumber, chapter.chapter, direction);
     if (next) goTo(next.bookNumber, next.chapter);
+  }
+
+  const chapterBookmarks = bookmarks.filter(
+    (item) => item.bookNumber === book.bookNumber && item.chapter === chapter.chapter,
+  );
+
+  function bookmarkForVerse(verse: number): Bookmark | undefined {
+    return chapterBookmarks.find((item) => verse >= item.startVerse && verse <= item.endVerse);
+  }
+
+  const selectionBookmark = selected
+    ? bookmarks.find(
+        (item) =>
+          item.bookNumber === selected.bookNumber &&
+          item.chapter === selected.chapter &&
+          item.startVerse === selected.startVerse &&
+          item.endVerse === selected.endVerse,
+      )
+    : undefined;
+
+  async function toggleBookmark() {
+    if (!selected || !onToggleBookmark) return;
+    setBookmarkBusy(true);
+    try {
+      await onToggleBookmark(selected);
+    } finally {
+      setBookmarkBusy(false);
+    }
+  }
+
+  function openBookmark(bookmark: Bookmark) {
+    pendingReaderRef.current = { startVerse: bookmark.startVerse, endVerse: bookmark.endVerse };
+    setWorkspace('reader');
+    goTo(bookmark.bookNumber, bookmark.chapter);
+    setReaderJump((value) => value + 1);
+    setBookmarksOpen(false);
   }
 
   function highlightForVerse(verse: number): Highlight | undefined {
@@ -210,6 +275,12 @@ export function StudyMode({
     if (pending.endVerse !== pending.startVerse) {
       selection.selectVerse(pending.endVerse, true, true);
     }
+    const startVerse = pending.startVerse;
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector(`.reader [data-verse="${startVerse}"]`)
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
   }, [bookNumber, chapterNumber, workspace, readerJump, selection]);
 
   // Remember the chapter being read so the Home dashboard can offer "Continue Reading".
@@ -361,7 +432,7 @@ export function StudyMode({
         </button>
       </div>
       <div className={workspace === 'reader' ? 'study-workspace' : 'study-workspace hidden-workspace'} hidden={workspace !== 'reader'}>
-    <div className={notesOpen ? 'study layout-notes' : 'study'}>
+    <div className={notesOpen || bookmarksOpen ? 'study layout-notes' : 'study'}>
       <aside className="study-nav" aria-label="Books and search">
         <label className="search-field">
           <Search size={16} aria-hidden="true" />
@@ -515,6 +586,16 @@ export function StudyMode({
             </button>
             <button
               type="button"
+              className={bookmarksOpen ? 'ghost reader-action active' : 'ghost reader-action'}
+              aria-pressed={bookmarksOpen}
+              onClick={() => setBookmarksOpen((open) => !open)}
+              title={bookmarksOpen ? 'Hide bookmarks' : 'Show bookmarked verses'}
+            >
+              <BookmarkIcon size={16} aria-hidden="true" />
+              Bookmarks{bookmarks.length > 0 ? ` (${bookmarks.length})` : ''}
+            </button>
+            <button
+              type="button"
               className={notesOpen ? 'ghost reader-action active' : 'ghost reader-action'}
               aria-pressed={notesOpen}
               onClick={() => setNotesOpen((open) => !open)}
@@ -571,6 +652,15 @@ export function StudyMode({
           />
         ) : null}
 
+        {linkNotice ? (
+          <div className="link-notice" role="status">
+            <span>{linkNotice}</span>
+            <button type="button" className="ghost" onClick={onDismissLinkNotice} aria-label="Dismiss link message">
+              <X size={14} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
         <h2 className="reader-title">
           {book.name} {chapter.chapter}
         </h2>
@@ -596,6 +686,7 @@ export function StudyMode({
               inSelection ? 'selected' : '',
               highlight ? `hl-${normalizeHighlightColor(highlight.color)}` : '',
               speakingVerse === verse.verse ? 'speaking' : '',
+              bookmarkForVerse(verse.verse) ? 'bookmarked' : '',
             ]
               .filter(Boolean)
               .join(' ');
@@ -615,7 +706,12 @@ export function StudyMode({
                     }
                   }}
                 >
-                  <span className="verse-number">{verse.verse}</span>
+                  <span className="verse-number">
+                    {verse.verse}
+                    {bookmarkForVerse(verse.verse) ? (
+                      <BookmarkIcon className="verse-bookmark-marker" size={11} aria-label="Bookmarked" />
+                    ) : null}
+                  </span>
                   <span className="verse-text">
                     <VerseText text={verse.text} redLetter dropCap={verse.verse === 1} />
                   </span>
@@ -660,6 +756,26 @@ export function StudyMode({
             </button>
             <button
               type="button"
+              className={selectionBookmark ? 'ghost selection-bookmark active' : 'ghost selection-bookmark'}
+              aria-pressed={Boolean(selectionBookmark)}
+              disabled={bookmarkBusy}
+              onClick={() => void toggleBookmark()}
+              title={selectionBookmark ? 'Remove bookmark' : 'Bookmark the selected verses'}
+            >
+              <BookmarkIcon size={16} aria-hidden="true" fill={selectionBookmark ? 'currentColor' : 'none'} />
+              {selectionBookmark ? 'Bookmarked' : 'Bookmark'}
+            </button>
+            <button
+              type="button"
+              className="ghost selection-share"
+              onClick={() => setShareSelection(selected)}
+              title="Share the selected verses"
+            >
+              <Share2 size={16} aria-hidden="true" />
+              Share
+            </button>
+            <button
+              type="button"
               className="primary"
               onClick={() => setNoteEditor({ selection: selected, text: '' })}
             >
@@ -677,6 +793,49 @@ export function StudyMode({
           </div>
         ) : null}
       </section>
+
+      {bookmarksOpen ? (
+        <aside className="notes-panel bookmarks-panel" aria-label="Bookmarks">
+          <div className="panel-head">
+            <h2>Bookmarks</h2>
+            <button type="button" className="ghost" onClick={() => setBookmarksOpen(false)} aria-label="Close bookmarks">
+              <X size={16} />
+            </button>
+          </div>
+          <p className="muted bookmarks-storage-note">
+            {guest
+              ? 'Saved on this device. Sign in to keep bookmarks with your account.'
+              : 'Saved to your account.'}
+          </p>
+          {bookmarks.length === 0 ? (
+            <p className="muted">No bookmarks yet. Select a verse or range and tap Bookmark.</p>
+          ) : (
+            <ul className="note-list bookmark-list">
+              {bookmarks.map((bookmark) => (
+                <li key={bookmark.id}>
+                  <button type="button" className="note-ref bookmark-jump" onClick={() => openBookmark(bookmark)}>
+                    <BookmarkIcon size={14} aria-hidden="true" fill="currentColor" />
+                    {bookmark.reference}
+                  </button>
+                  <div className="row">
+                    <button type="button" className="ghost" onClick={() => openBookmark(bookmark)}>
+                      Open
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost danger"
+                      onClick={() => void onDeleteBookmark?.(bookmark.id)}
+                      aria-label={`Remove bookmark ${bookmark.reference}`}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+      ) : null}
 
       {notesOpen ? (
         <aside className="notes-panel" aria-label="Notes">
@@ -744,6 +903,10 @@ export function StudyMode({
             ))}
           </ul>
         </aside>
+      ) : null}
+
+      {shareSelection ? (
+        <ShareDialog bible={bible} selection={shareSelection} onClose={() => setShareSelection(null)} />
       ) : null}
 
       {navigatorOpen ? (

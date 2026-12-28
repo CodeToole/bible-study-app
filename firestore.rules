@@ -7,8 +7,22 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    function isValidBookmark(bookmarkId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['bookNumber', 'bookName', 'chapter', 'startVerse', 'endVerse', 'reference', 'createdAt'])
+        && data.keys().hasAll(['bookNumber', 'bookName', 'chapter', 'startVerse', 'endVerse', 'reference', 'createdAt'])
+        && data.bookNumber is int && data.bookNumber >= 1 && data.bookNumber <= 66
+        && data.chapter is int && data.chapter >= 1 && data.chapter <= 150
+        && data.startVerse is int && data.startVerse >= 1 && data.startVerse <= 176
+        && data.endVerse is int && data.endVerse >= data.startVerse && data.endVerse <= 176
+        && data.bookName is string && data.bookName.size() > 0 && data.bookName.size() <= 40
+        && data.reference is string && data.reference.size() > 0 && data.reference.size() <= 80
+        && data.createdAt is timestamp
+        && bookmarkId == string(data.bookNumber) + '_' + string(data.chapter) + '_' + string(data.startVerse) + '_' + string(data.endVerse);
+    }
+
     // Each signed-in user can read and write only their own profile
-    // and the highlights, notes, commentaries, and schedules stored under it.
+    // and the highlights, notes, commentaries, schedules, and bookmarks stored under it.
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
 
@@ -26,6 +40,15 @@ service cloud.firestore {
 
       match /commentaries/{commentaryId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // Bookmarks: owner-only, with validated fields. The document id is
+      // {bookNumber}_{chapter}_{startVerse}_{endVerse} so a range is stored once.
+      match /bookmarks/{bookmarkId} {
+        allow read, delete: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null
+          && request.auth.uid == userId
+          && isValidBookmark(bookmarkId);
       }
     }
   }

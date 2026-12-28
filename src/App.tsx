@@ -6,6 +6,17 @@ import { TEACHER_INVITE_CODE } from './config/firebase';
 import { StudyMode, type StudyOpenRequest } from './features/study/StudyMode';
 import { DashboardHome, type ReaderTarget } from './features/home/DashboardHome';
 import { readLastRead, type LastRead } from './services/lastRead';
+import { parseShareLink } from './services/shareLinks';
+import {
+  deleteBookmark,
+  makeBookmark,
+  mergeGuestBookmarks,
+  readGuestBookmarks,
+  saveBookmark,
+  subscribeBookmarks,
+  writeGuestBookmarks,
+  type Bookmark,
+} from './services/bookmarkService';
 import { TeachMode } from './features/teach/TeachMode';
 import { TeacherGate } from './features/teach/TeacherGate';
 import { useAuth } from './hooks/AuthContext';
@@ -69,6 +80,10 @@ export default function App() {
   const [studyRequest, setStudyRequest] = useState<StudyOpenRequest | null>(null);
   const [lastRead, setLastRead] = useState<LastRead | null>(() => readLastRead());
   const [goLiveRequest, setGoLiveRequest] = useState(0);
+  const [guestBookmarks, setGuestBookmarks] = useState<Bookmark[]>(() => readGuestBookmarks());
+  const [accountBookmarks, setAccountBookmarks] = useState<Bookmark[]>([]);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
+  const shareLinkHandledRef = useRef(false);
   const [fullConsoleRequest, setFullConsoleRequest] = useState(0);
 
   function openStudy(target: ReaderTarget | null, workspace: 'reader' | 'commentary') {
@@ -91,7 +106,11 @@ export default function App() {
     if (!user) {
       setHighlights([]);
       setNotes([]);
+      setAccountBookmarks([]);
+      setGuestBookmarks(readGuestBookmarks());
       setSchedules([]);
+      // After signing out, guest bookmarks come from this device again.
+      // (Merged guest bookmarks were cleared locally when they were copied to the account.)
       setSchedulesLoaded(false);
       setCommentaries([]);
       setPendingTeachImport(null);
@@ -104,6 +123,7 @@ export default function App() {
     const onError = (error: unknown) => setFirestoreError(describeFirestoreError(error));
     const unsubHighlights = subscribeHighlights(uid, setHighlights, onError);
     const unsubNotes = subscribeNotes(uid, setNotes, onError);
+    const unsubBookmarks = subscribeBookmarks(uid, setAccountBookmarks, onError);
     const unsubCommentaries = subscribeCommentaries(uid, setCommentaries, onError);
     const unsubSchedules = subscribeSchedules(
       uid,
@@ -137,6 +157,7 @@ export default function App() {
       cancelled = true;
       unsubHighlights();
       unsubNotes();
+      unsubBookmarks();
       unsubCommentaries();
       unsubSchedules();
     };
@@ -144,6 +165,45 @@ export default function App() {
 
   const isGuest = !user;
   const mode: AppMode = chosenMode ?? (user ? 'home' : 'study');
+
+  // When a guest signs in, copy bookmarks saved on this device into their account (without duplicates).
+  useEffect(() => {
+    if (!user) return;
+    if (readGuestBookmarks().length === 0) return;
+    let cancelled = false;
+    mergeGuestBookmarks(user.uid)
+      .then(() => {
+        if (!cancelled) setGuestBookmarks([]);
+      })
+      .catch((error: unknown) => {
+        // Keep the guest bookmarks on this device so nothing is lost; they merge on a later sign-in.
+        if (!cancelled) setFirestoreError(describeFirestoreError(error));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  // Shared verse links (/bible/PRO.27.17) open Study Mode directly, even for signed-in users who normally land on Home.
+  useEffect(() => {
+    if (shareLinkHandledRef.current || !bible.data) return;
+    shareLinkHandledRef.current = true;
+    const result = parseShareLink(window.location.pathname, bible.data);
+    if (result.kind === 'none') return;
+    setChosenMode('study');
+    if (result.kind === 'invalid') {
+      setLinkNotice(result.message);
+      return;
+    }
+    setStudyRequest({
+      token: Date.now(),
+      bookNumber: result.bookNumber,
+      chapter: result.chapter,
+      startVerse: result.startVerse,
+      endVerse: result.endVerse,
+      workspace: 'reader',
+    });
+  }, [bible.data]);
 
   // Refresh the saved reading position whenever the user comes back to Home.
   useEffect(() => {
@@ -292,6 +352,36 @@ export default function App() {
           active={mode === 'study'}
           guest={isGuest}
           onRequireSignIn={(reason) => requireSignIn(reason)}
+          bookmarks={isGuest ? guestBookmarks : accountBookmarks}
+          linkNotice={linkNotice}
+          onDismissLinkNotice={() => setLinkNotice(null)}
+          onToggleBookmark={async (selection) => {
+            const bookmark = makeBookmark(selection);
+            if (!user) {
+              setGuestBookmarks((current) => {
+                const exists = current.some((item) => item.id === bookmark.id);
+                const next = exists ? current.filter((item) => item.id !== bookmark.id) : [bookmark, ...current];
+                writeGuestBookmarks(next);
+                return next;
+              });
+              return;
+            }
+            await run(async () => {
+              if (accountBookmarks.some((item) => item.id === bookmark.id)) await deleteBookmark(uid, bookmark.id);
+              else await saveBookmark(uid, selection);
+            });
+          }}
+          onDeleteBookmark={async (bookmarkId) => {
+            if (!user) {
+              setGuestBookmarks((current) => {
+                const next = current.filter((item) => item.id !== bookmarkId);
+                writeGuestBookmarks(next);
+                return next;
+              });
+              return;
+            }
+            await run(() => deleteBookmark(uid, bookmarkId));
+          }}
           openRequest={studyRequest}
           onOpenRequestConsumed={() => setStudyRequest(null)}
           bible={bibleData}

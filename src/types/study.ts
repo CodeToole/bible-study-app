@@ -11,6 +11,19 @@ export const HIGHLIGHT_COLORS = [
   'teal',
   'green',
   'lime',
+  // Added colors (24 total). Existing ids above are unchanged so saved highlights keep rendering.
+  'red',
+  'peach',
+  'gold',
+  'olive',
+  'mint',
+  'aqua',
+  'cyan',
+  'sky',
+  'violet',
+  'magenta',
+  'fuchsia',
+  'slate',
 ] as const;
 
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];

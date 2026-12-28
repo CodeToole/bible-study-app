@@ -10,6 +10,9 @@ This repository is separate from `CodeToole/bible-study-flutter`. The KJV text i
 - **Study Mode** for every signed-in user: book and chapter navigation grouped by Old and New Testament, previous/next chapter, search within the KJV text, click-and-drag multi-verse selection (also single click and Shift+click), highlights, notes, and a Study Notes & Commentary workspace with scripture parsing, Parsed Scripture Previews, Podium Mode, PDF, Share, and Copy.
 - **Teach Mode** for teachers: invite-code or custom-claim gate, schedules, scripture slides taken from the KJV file, historical or teaching-note slides, reordering, stage preview, and a full-screen presentation view.
 - Highlights, notes, and schedules are stored per user in Cloud Firestore.
+- **Study Mode bookmarks:** bookmark a selected verse or range from the selection toolbar. Bookmarked verses show a small gold bookmark by the verse number, and the **Bookmarks** button opens a list for jumping to or removing entries. Guests save bookmarks on the device (`localStorage`); signed-in users save them in `users/{uid}/bookmarks`, and guest bookmarks on the device are merged into the account on sign-in.
+- **24 highlight colors:** the original 12 colors plus red, peach, gold, olive, mint, aqua, cyan, sky, violet, magenta, fuchsia, and slate.
+- **Verse sharing:** **Share** in the selection toolbar creates a link such as `/bible/PRO.27.17` or `/bible/PRO.27.17-19` (USFM book codes). Opening the link goes straight to that passage in Study Mode and selects it, for guests and signed-in users. The share dialog offers Copy link, Copy verse text, and the device share sheet where available.
 
 ## Prerequisites
 
@@ -61,7 +64,7 @@ npm run verify:kjv
 
 ## Firestore rules
 
-The database starts locked. Deploy the rules in this repo so each signed-in user can read and write only `users/{their uid}` and that user's `highlights`, `notes`, `commentaries`, and `schedules` subcollections. Everything else stays denied.
+The database starts locked. Deploy the rules in this repo so each signed-in user can read and write only `users/{their uid}` and that user's `highlights`, `notes`, `commentaries`, `schedules`, and `bookmarks` subcollections. Everything else stays denied.
 
 ```bash
 firebase login
